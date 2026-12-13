@@ -131,6 +131,37 @@ export interface FarmDesk {
   days: { day: number; week: number; rows: number; claim_cum_usd: number; gas_cum_usd: number; net_cum_usd: number }[];
 }
 
+/** Where one snapshot protocol went: the board, the live view, or the stated reason it is neither. */
+export type LedgerDisposition = 'board' | 'live' | 'early-cap' | 'above-floor' | 'cex' | 'versioned';
+
+/** One protocol of the snapshot in the ledger: its record, where it went and its rank when it has one. */
+export interface LedgerRow {
+  slug: string;
+  name: string;
+  category: string | null;
+  tvl_usd: number;
+  mcap_usd: number | null;
+  disposition: LedgerDisposition;
+  rank: number | null;
+}
+
+/** One disposition's count and the reason it exists, for the ledger's summary. */
+export interface LedgerCount {
+  id: LedgerDisposition;
+  label: string;
+  count: number;
+  note: string;
+}
+
+/** Every protocol in the snapshot, accounted for exactly once: the board, the live view, or a reason. */
+export interface Ledger {
+  universe: number;
+  counts: LedgerCount[];
+  rows: LedgerRow[];
+  accounted: number;
+  complete: boolean;
+}
+
 /** A row's brackets, as dashboard/formula.js computes them. */
 export interface Factors {
   tvl: number;
@@ -285,6 +316,7 @@ export interface RadarData {
   ablation: Ablation[];
   breakdown: RowBreakdown[];
   desk: FarmDesk;
+  ledger: Ledger;
   rows: BoardRow[];
   live: LiveRow[];
 }
@@ -783,6 +815,45 @@ export function liveRows(snapshot: Snapshot): LiveRow[] {
     }));
 }
 
+/** Every protocol in the snapshot, accounted for exactly once: the board, the live view, or a reason. */
+export function ledger(snapshot: Snapshot, board: BoardRow[]): Ledger {
+  const rank = new Map(board.map((r) => [r.slug, r.rank]));
+  const rows: LedgerRow[] = snapshot.protocols.map((p) => {
+    // The board is checked first: a watchlist slug is ranked whatever its record says.
+    const disposition: LedgerDisposition = rank.has(p.slug)
+      ? 'board'
+      : p.category === 'CEX'
+        ? 'cex'
+        : VERSIONED.test(p.name)
+          ? 'versioned'
+          : !isPreToken(p)
+            ? 'live'
+            : p.tvl_usd >= snapshot.floor_usd
+              ? 'above-floor'
+              : 'early-cap';
+    return {
+      slug: p.slug,
+      name: p.name,
+      category: p.category,
+      tvl_usd: p.tvl_usd,
+      mcap_usd: p.mcap_usd,
+      disposition,
+      rank: rank.get(p.slug) ?? null,
+    };
+  });
+  const count = (id: LedgerDisposition): number => rows.filter((r) => r.disposition === id).length;
+  const counts: LedgerCount[] = [
+    { id: 'board', label: 'on the board', count: count('board'), note: `every watchlist slug and the ${EARLY_ROWS} early rows under the floor, by TVL, scored and ranked` },
+    { id: 'live', label: 'live token', count: count('live'), note: `the token already trades, so the market\u2019s own market cap is its value, not the model\u2019s: the Live token view lists the top ${LIVE_ROWS} by market cap` },
+    { id: 'early-cap', label: 'past the early cap', count: count('early-cap'), note: `pre-token and under the floor, but past the ${EARLY_ROWS} the early radar carries: the rest of that band, by TVL` },
+    { id: 'above-floor', label: 'above the floor', count: count('above-floor'), note: `pre-token, at or above the $${Math.round(snapshot.floor_usd / 1e6)}M floor and off the watchlist: the early radar is only below the floor` },
+    { id: 'cex', label: 'exchange', count: count('cex'), note: 'a centralised exchange entry: not a protocol to farm' },
+    { id: 'versioned', label: 'versioned pool', count: count('versioned'), note: 'a release or pool of another protocol: it is ranked through its parent, never twice' },
+  ];
+  const accounted = counts.reduce((s, c) => s + c.count, 0);
+  return { universe: snapshot.protocols.length, counts, rows, accounted, complete: accounted === snapshot.protocols.length && rows.length === snapshot.protocols.length };
+}
+
 /** Everything the dashboard renders, from the snapshot. */
 export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: RadarData } {
   const board = buildBoard(snapshot);
@@ -805,6 +876,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     ablation: ablation(snapshot),
     breakdown: breakdown(snapshot, board),
     desk: farmDesk(board),
+    ledger: ledger(snapshot, board),
     rows: board,
     live,
   };
@@ -900,6 +972,13 @@ export function dataScript(radar: RadarData): string {
     ablation: radar.ablation,
     breakdown: radar.breakdown,
     desk: { levers: radar.desk.levers, start: radar.desk.start, totals: radar.desk.totals, by_tier: radar.desk.by_tier, example: radar.desk.example, days: radar.desk.days },
+    ledger: {
+      universe: radar.ledger.universe,
+      accounted: radar.ledger.accounted,
+      complete: radar.ledger.complete,
+      counts: radar.ledger.counts.map((c) => [c.id, c.label, c.count, c.note]),
+      rows: radar.ledger.rows.map((r) => [r.slug, r.name, r.category ?? '', r.tvl_usd, r.mcap_usd, r.disposition, r.rank])
+    },
     rows,
     live: radar.live
   };

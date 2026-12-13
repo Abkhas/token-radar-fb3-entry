@@ -153,6 +153,22 @@ t('the desk is deterministic', JSON.stringify(desk) === JSON.stringify(buildRada
 t('data.js carries the desk\u2019s record', data.desk.levers.capital_usd.length === desk.levers.capital_usd.length && data.desk.start.capital_usd === desk.start.capital_usd && data.desk.start.hold_days === desk.start.hold_days && data.desk.example.days.length === desk.start.hold_days + 1 && data.desk.days.length === desk.days.length && data.desk.totals.claim_usd === desk.totals.claim_usd, `$${data.desk.start.capital_usd}, ${data.desk.start.hold_days} days, ${data.desk.example.days.length} example days, claim $${data.desk.totals.claim_usd}`);
 t('board.json\u2019s desk carries the example days, not every row\u2019s', desk.example.days.length === desk.start.hold_days + 1 && !('days' in desk.rows[0]), `example ${desk.example.days.length} days, rows carry their verdict only`);
 
+// ---- the ledger
+const led = radar.ledger;
+const bySlug = new Map(snapshot.protocols.map((x) => [x.slug, x]));
+t('the ledger accounts for every protocol in the snapshot exactly once', led.rows.length === snapshot.protocols.length && led.universe === snapshot.protocols.length && new Set(led.rows.map((r) => r.slug)).size === led.universe, `${led.rows.length} lines, ${led.universe} protocols`);
+t('the ledger\u2019s counts add up to the snapshot\u2019s own length', led.complete && led.counts.reduce((s, c) => s + c.count, 0) === led.accounted && led.accounted === led.universe, led.counts.map((c) => c.count).join(' + ') + ' = ' + led.accounted);
+t('every ledger line has exactly one stated disposition', led.rows.every((r) => led.counts.filter((c) => c.id === r.disposition).length === 1), led.counts.map((c) => c.id).join(', '));
+t('the ledger\u2019s board lines are the board, with its ranks', led.rows.filter((r) => r.disposition === 'board').length === board.length && board.every((r) => led.rows.some((x) => x.slug === r.slug && x.rank === r.rank)), `${board.length} rows`);
+t('a rank is exactly the board\u2019s mark', led.rows.every((r) => (r.disposition === 'board') === (r.rank !== null)), 'rank on board lines only');
+t('the live lines record a token and the board lines do not', led.rows.every((r) => {
+  const x = bySlug.get(r.slug);
+  const pre = x.mcap_usd === null && x.gecko_id === null && x.symbol === null;
+  return r.disposition === 'live' ? !pre : r.disposition === 'board' ? pre : true;
+}), 'live = token, board = no token');
+t('the ledger is deterministic', JSON.stringify(led) === JSON.stringify(buildRadar(snapshot).radar.ledger), 'two runs, same numbers');
+t('data.js carries the ledger', data.ledger.rows.length === led.rows.length && data.ledger.universe === led.universe && data.ledger.counts.length === led.counts.length && data.ledger.complete === led.complete, `${data.ledger.rows.length} lines`);
+
 // ---- the refusals
 const tieBoard = buildRadar(parseSnapshot(JSON.stringify({
   as_of: '2026-11-14', source: 'selftest', floor_usd: 50_000_000,

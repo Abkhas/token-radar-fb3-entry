@@ -43,6 +43,11 @@ The program writes:
 - **200 rows, ranks 1..200, values strictly falling.** A tie is nudged by one dollar so the order is
   never ambiguous.
 
+[BOARD.md](BOARD.md) states the board's rules and the ledger. The Ledger tab accounts for every
+protocol in the snapshot exactly once (the board, the live view, or a stated reason it is neither):
+200 + 335 + 26 + 63 + 56 + 78 = 758, and the counts are computed from the rows on every run, so
+they always add up to the snapshot's own length.
+
 ## The value model
 
 ```
@@ -95,10 +100,11 @@ every number from `dashboard/formula.js`, the same file the program scores with.
 - A model panel: the formula, the calibration numbers, each bracket on and off, the held-out folds,
   the target study, the coefficient ablation and the breakdown of board rows 12-14.
 - The Farm desk tab: the evidence chain, the levers, the day table and the CSV and JSON exports.
+- The Ledger tab: every protocol in the snapshot, one line each, with its disposition, its rank on the board, its TVL and market cap, a disposition filter and the counts that add up to 758.
 - The Live token view, and the target's status.
 
-State lives in the URL hash (`#q=`, `#category=`, `#p=`, `#tab=`, and on the desk `#cap=`, `#hold=`,
-`#tier=`, `#farm=`), so a view can be linked.
+State lives in the URL hash (`#q=`, `#category=`, `#p=`, `#tab=`, on the ledger `#led=`, and on the
+desk `#cap=`, `#hold=`, `#tier=`, `#farm=`), so a view can be linked.
 
 ## Tools
 
@@ -120,5 +126,6 @@ dashboard/app.js         the page's table, filter, detail drawer and model panel
 vendor/makefun-board.ts  the make.fun dossier library, copied from the starter
 tools/                   gate.mjs, selftest.mjs, calibrate.mjs
 screenshots/             1-cover.png, 2-detail.png, 3-filtered.png
+BOARD.md                 the board's rules and the ledger
 CALIBRATION.md           the brackets, their constants and the honest numbers
 ```

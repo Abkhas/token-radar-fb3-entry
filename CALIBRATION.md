@@ -126,8 +126,8 @@ same rows with 5 pseudo-observations, and out of sample it is no better than cha
 
 ## The target bracket, studied
 
-`plntky` (Token Radar v10, 13 Dec 20:44 WIB) is not in this snapshot, so no row carries the
-bracket here: every row gets 1.000. The entry reports what x1.35 does when it fires, so a prior that
+`plntky` (Token Radar v10, 13 Dec 20:44 WIB; target set on 14 Dec 2026) is not in this snapshot,
+so no row carries the bracket here: every row gets 1.000. The entry reports what x1.35 does when it fires, so a prior that
 reorders the board is never hidden:
 
 | On the board, the bracket fired on each row in turn | Number |

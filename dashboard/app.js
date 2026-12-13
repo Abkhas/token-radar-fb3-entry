@@ -9,7 +9,7 @@
   var F = window.radarFormula;
   if (!DATA || !F) return;
   var app = document.getElementById('board');
-  var state = { q: '', category: 'all', tab: 'board', sort: 'rank', dir: 1, selected: null, farm: { cap: null, hold: null, tier: 'all', slug: null } };
+  var state = { q: '', category: 'all', tab: 'board', sort: 'rank', dir: 1, selected: null, led: 'all', farm: { cap: null, hold: null, tier: 'all', slug: null } };
 
   var usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   function fmtUsd(n) {
@@ -72,6 +72,7 @@
     if (params.get('p')) state.selected = params.get('p');
     if (params.get('category')) state.category = params.get('category');
     if (params.get('tab')) state.tab = params.get('tab');
+    if (params.get('led')) state.led = params.get('led');
     if (params.get('cap')) state.farm.cap = Number(params.get('cap'));
     if (params.get('hold')) state.farm.hold = Number(params.get('hold'));
     if (params.get('tier')) state.farm.tier = params.get('tier');
@@ -83,6 +84,7 @@
     if (state.category !== 'all') params.set('category', state.category);
     if (state.selected) params.set('p', state.selected);
     if (state.tab !== 'board') params.set('tab', state.tab);
+    if (state.led !== 'all') params.set('led', state.led);
     if (state.farm.cap !== null) params.set('cap', String(state.farm.cap));
     if (state.farm.hold !== null) params.set('hold', String(state.farm.hold));
     if (state.farm.tier !== 'all') params.set('tier', state.farm.tier);
@@ -144,7 +146,8 @@
           ' early ones under the $' + Math.round(DATA.floor_usd / 1e6) + 'M floor. Each value is one stated formula of TVL, category, seven-day growth and age, calibrated against the ',
           el('b', { text: cal.universe + ' tokenised protocols' }), ' in the same snapshot.'
         ),
-        el('p', { class: 'claim sub', text: 'This page recomputes ' + agreement + ' of ' + DATA.rows.length + ' rows with the same formula.js the program scored them with, and matched every one.' })
+        el('p', { class: 'claim sub', text: 'This page recomputes ' + agreement + ' of ' + DATA.rows.length + ' rows with the same formula.js the program scored them with, and matched every one.' }),
+        el('p', { class: 'claim sub', text: 'All ' + DATA.ledger.universe + ' protocols in the snapshot are accounted for, each exactly once: ' + DATA.ledger.counts.map(function (c) { return c[2] + ' ' + c[1]; }).join(', ') + '. ' + (DATA.ledger.complete ? 'The counts add up to the snapshot\u2019s own length' : 'The ledger does not add up') + ', and the Ledger tab lists every one.' })
       ),
       el('div', { class: 'stats' },
         card(cal.spearman.toFixed(3), 'rank correlation against market cap', 'TVL alone ' + cal.tvl_only.toFixed(3) + ': +' + (cal.spearman - cal.tvl_only).toFixed(3) + ' over the baseline'),
@@ -210,11 +213,12 @@
     var boardTab = el('button', { type: 'button', 'aria-pressed': state.tab === 'board' ? 'true' : 'false', text: 'Pre-token', onclick: function () { state.tab = 'board'; writeHash(); render(); } });
     var liveTab = el('button', { type: 'button', 'aria-pressed': state.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: function () { state.tab = 'live'; writeHash(); render(); } });
     var farmTab = el('button', { type: 'button', 'aria-pressed': state.tab === 'farm' ? 'true' : 'false', text: 'Farm desk', onclick: function () { state.tab = 'farm'; writeHash(); render(); } });
+    var ledgerTab = el('button', { type: 'button', 'aria-pressed': state.tab === 'ledger' ? 'true' : 'false', text: 'Ledger, ' + DATA.ledger.universe, onclick: function () { state.tab = 'ledger'; writeHash(); render(); } });
     return el('div', { class: 'controls' },
       el('div', { class: 'field' }, el('label', { for: 'q', text: 'Search' }), search),
       el('div', { class: 'field' }, el('label', { for: 'category', text: 'Category' }), select),
-      el('div', { class: 'field' }, el('span', { class: 'label', text: 'Token status' }), el('div', { class: 'tabs' }, boardTab, liveTab, farmTab)),
-      el('span', { class: 'count', text: state.tab === 'board' ? rows().length + ' of ' + DATA.rows.length + ' rows shown' : state.tab === 'live' ? DATA.live.length + ' live-token protocols' : DATA.rows.length + ' rows on the desk' })
+      el('div', { class: 'field' }, el('span', { class: 'label', text: 'Token status' }), el('div', { class: 'tabs' }, boardTab, liveTab, farmTab, ledgerTab)),
+      el('span', { class: 'count', text: state.tab === 'board' ? rows().length + ' of ' + DATA.rows.length + ' rows shown' : state.tab === 'live' ? DATA.live.length + ' live-token protocols' : state.tab === 'ledger' ? ledgerRows().length + ' of ' + DATA.ledger.universe + ' protocols shown' : DATA.rows.length + ' rows on the desk' })
     );
   }
 
@@ -314,6 +318,83 @@
             el('th', { scope: 'col', text: 'Market cap' }),
             el('th', { scope: 'col', text: 'Token' })
           )),
+          tbody
+        )
+      )
+    );
+  }
+
+  // The ledger: every protocol in the snapshot, exactly once, with where it went and why.
+  var LED_ORDER = {};
+  DATA.ledger.counts.forEach(function (c, i) { LED_ORDER[c[0]] = i; });
+  function ledLabel(id) {
+    var hit = DATA.ledger.counts.filter(function (c) { return c[0] === id; })[0];
+    return hit ? hit[1] : id;
+  }
+  function ledgerRows() {
+    var q = state.q.trim().toLowerCase();
+    return DATA.ledger.rows.filter(function (r) {
+      if (state.category !== 'all' && (r[2] || 'Other') !== state.category) return false;
+      if (state.led !== 'all' && r[5] !== state.led) return false;
+      if (!q) return true;
+      return (r[1] + ' ' + r[0] + ' ' + r[2]).toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function ledgerSorted(list) {
+    return list.slice().sort(function (a, b) {
+      if (LED_ORDER[a[5]] !== LED_ORDER[b[5]]) return LED_ORDER[a[5]] - LED_ORDER[b[5]];
+      if (a[6] !== null && b[6] !== null) return a[6] - b[6];
+      return b[3] - a[3] || (a[0] < b[0] ? -1 : 1);
+    });
+  }
+  function ledgerPanel() {
+    var L = DATA.ledger;
+    var sum = L.counts.reduce(function (s, c) { return s + c[2]; }, 0);
+    var filter = el('select', { id: 'led', 'aria-label': 'Filter the ledger by where a protocol went' },
+      el('option', { value: 'all', text: 'Every protocol' }),
+      L.counts.map(function (c) {
+        return el('option', { value: c[0], text: c[1] + ' (' + c[2] + ')', selected: c[0] === state.led ? 'selected' : null });
+      })
+    );
+    filter.addEventListener('change', function () { state.led = filter.value; writeHash(); render(); });
+    var list = ledgerSorted(ledgerRows());
+    var tbody = el('tbody');
+    list.forEach(function (r) {
+      tbody.appendChild(el('tr', null,
+        el('td', { class: 'num', text: r[6] === null ? '\u2014' : String(r[6]) }),
+        el('td', null, el('div', { class: 'name' }, el('b', { text: r[1] }), el('span', { class: 'sub', text: r[0] }))),
+        el('td', { text: r[2] || 'Other' }),
+        el('td', { class: 'num', text: fmtUsd(r[3]) }),
+        el('td', { class: 'num', text: r[4] === null ? 'no token' : fmtUsd(r[4]) }),
+        el('td', null, el('span', { class: 'tag led-' + r[5], text: ledLabel(r[5]) }))
+      ));
+    });
+    return el('section', { class: 'panel ledger' },
+      el('div', { class: 'ledger-head' },
+        el('h2', { text: 'The ledger: all ' + L.universe + ' protocols, each accounted for once' }),
+        el('p', { class: 'cal-note', text: 'Every protocol in the snapshot has exactly one line here: the board, the live view, or a stated reason it is neither. The counts are computed on every run from these same rows, and they add up to the snapshot\u2019s own length, so nothing is dropped.' })
+      ),
+      el('div', { class: 'ledger-counts' },
+        L.counts.map(function (c) {
+          return el('div', { class: 'ledger-count led-' + c[0] },
+            el('b', { text: String(c[2]) }),
+            el('span', { text: c[1] }),
+            el('i', { text: c[3] })
+          );
+        }),
+        el('div', { class: 'ledger-count total' },
+          el('b', { text: String(sum) }),
+          el('span', { text: 'accounted for' }),
+          el('i', { text: sum === L.universe && L.complete ? '= the ' + L.universe + ' in the snapshot: nothing is dropped' : 'does not add up to the ' + L.universe + ' in the snapshot' })
+        )
+      ),
+      el('div', { class: 'ledger-filter' },
+        el('label', { for: 'led', text: 'Where it went' }), filter,
+        el('span', { class: 'sub', text: list.length + ' of ' + L.universe + ' shown' })
+      ),
+      el('div', { class: 'table-wrap' },
+        el('table', { class: 'ledger-table' },
+          el('thead', null, el('tr', null, ['#', 'Protocol', 'Category', 'TVL', 'Market cap', 'Where it went'].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
           tbody
         )
       )
@@ -726,6 +807,7 @@
     shell.appendChild(controls());
     if (state.tab === 'board') shell.appendChild(glance());
     if (state.tab === 'farm') shell.appendChild(farmDeskPanel());
+    else if (state.tab === 'ledger') shell.appendChild(ledgerPanel());
     else shell.appendChild(state.tab === 'board' ? boardTable() : liveTable());
     if (state.tab === 'board') shell.appendChild(modelPanel());
     shell.appendChild(el('p', { class: 'sub', text: 'Implied value is the entry\u2019s own model, not a price and not a promise: it ranks pre-token protocols by what a token would be worth if the protocol\u2019s record stayed as it is. Source: ' + DATA.source + '.' }));
