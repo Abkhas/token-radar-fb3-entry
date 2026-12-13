@@ -82,6 +82,55 @@ export interface FarmVerdict {
   tier: 'worth' | 'thin' | 'skip';
 }
 
+/** The farm desk's levers for one row: the capital, the hold, the claim multiple and what they come to. */
+export interface DeskVerdict {
+  capital_usd: number;
+  hold_days: number;
+  weeks: number;
+  claim_multiple: number;
+  claim_usd: number;
+  gas_usd: number;
+  net_usd: number;
+  hours: number;
+  net_per_hour: number;
+  ratio: number;
+  tier: 'worth' | 'thin' | 'skip';
+}
+
+/** One day of a row's farm: its gas, its action and the running claim, gas and net. */
+export interface DeskDay {
+  day: number;
+  week: number;
+  gas_usd: number;
+  gas_cum_usd: number;
+  claim_cum_usd: number;
+  net_cum_usd: number;
+  action: string;
+}
+
+/** One row's whole schedule at the desk's levers. */
+export interface DeskRow {
+  rank: number;
+  slug: string;
+  name: string;
+  category: string | null;
+  chains: string[];
+  tvl_usd: number;
+  implied_value_usd: number;
+  verdict: DeskVerdict;
+}
+
+/** The farm desk: the levers it opens on, every row's schedule, and the day table they add up to. */
+export interface FarmDesk {
+  levers: { capital_usd: number[]; hold_days: number[]; multiple_cap: number };
+  start: { capital_usd: number; hold_days: number };
+  rows: DeskRow[];
+  example: { rank: number; slug: string; days: DeskDay[] };
+  totals: DeskVerdict & { rows: number };
+  by_tier: { worth: number; thin: number; skip: number };
+  days: { day: number; week: number; rows: number; claim_cum_usd: number; gas_cum_usd: number; net_cum_usd: number }[];
+}
+
 /** A row's brackets, as dashboard/formula.js computes them. */
 export interface Factors {
   tvl: number;
@@ -111,6 +160,7 @@ export interface BoardRow {
   farm_steps: string[];
   farm_economics: FarmEconomics;
   farm_verdict: FarmVerdict;
+  farm_desk: DeskVerdict;
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value, not a model's. */
@@ -234,6 +284,7 @@ export interface RadarData {
   target_study: TargetStudy;
   ablation: Ablation[];
   breakdown: RowBreakdown[];
+  desk: FarmDesk;
   rows: BoardRow[];
   live: LiveRow[];
 }
@@ -327,6 +378,7 @@ export function buildBoard(snapshot: Snapshot): BoardRow[] {
       farm_steps: formula.farmSteps({ ...r.p, age_days: r.age }).map(formula.stepText),
       farm_economics: formula.farmEconomics({ ...r.p, age_days: r.age }),
       farm_verdict: formula.farmVerdict({ ...r.p, age_days: r.age }),
+      farm_desk: formula.deskVerdict({ ...r.p, age_days: r.age }, {}),
     };
   });
 }
@@ -630,6 +682,90 @@ export function breakdown(snapshot: Snapshot, board: BoardRow[]): RowBreakdown[]
     });
 }
 
+/** The desk's levers, in order: the capital notch and the hold a reader can pick. */
+export const DESK_CAPITAL = [50, 100, 150, 250];
+export const DESK_HOLD = [15, 30, 45, 60, 90];
+/** The row the desk opens on: a mid-board row, the page's default too. */
+export const EXAMPLE_ROW = 11;
+
+/**
+ * The farm desk: every row at the desk's starting levers (its own), the totals, the tier counts and
+ * the day table. Day 0 is every row's deposit; a day's sums are over the rows that still run on it,
+ * so the table can be read as the whole desk summed day by day.
+ */
+export function farmDesk(board: BoardRow[], opts: { capital?: number; hold?: number } = {}): FarmDesk {
+  const rows: DeskRow[] = board.map((r) => {
+    const p = { ...r, age_days: r.age_days };
+    return {
+      rank: r.rank,
+      slug: r.slug,
+      name: r.name,
+      category: r.category,
+      chains: r.chains,
+      tvl_usd: r.tvl_usd,
+      implied_value_usd: r.implied_value_usd,
+      verdict: formula.deskVerdict(p, opts),
+    };
+  });
+  const startRow = rows[Math.min(EXAMPLE_ROW, rows.length - 1)];
+  const schedules = board.map((r) => formula.deskDays({ ...r, age_days: r.age_days }, opts));
+  const sum = (pick: (r: DeskRow) => number) => Math.round(rows.reduce((s, r) => s + pick(r), 0) * 100) / 100;
+  const claim = sum((r) => r.verdict.claim_usd);
+  const gas = sum((r) => r.verdict.gas_usd);
+  const hours = sum((r) => r.verdict.hours);
+  const net = Math.round((claim - gas) * 100) / 100;
+  const ratio = Math.round((gas > 0 ? claim / gas : 0) * 100) / 100;
+  const longest = Math.max(...schedules.map((s) => s.length));
+  const days: FarmDesk['days'] = [];
+  for (let d = 0; d < longest; d++) {
+    const live = schedules.filter((s) => s[d] !== undefined).map((s) => s[d]!);
+    const round2 = (x: number) => Math.round(x * 100) / 100;
+    days.push({
+      day: d,
+      week: Math.floor(d / 7) + 1,
+      rows: live.length,
+      claim_cum_usd: round2(live.reduce((s, x) => s + x.claim_cum_usd, 0)),
+      gas_cum_usd: round2(live.reduce((s, x) => s + x.gas_cum_usd, 0)),
+      net_cum_usd: round2(live.reduce((s, x) => s + x.net_cum_usd, 0)),
+    });
+  }
+  const first = rows[0]?.verdict;
+  return {
+    levers: { capital_usd: DESK_CAPITAL, hold_days: DESK_HOLD, multiple_cap: formula.FARM_MULTIPLE_CAP },
+    start: { capital_usd: opts.capital ?? startRow?.verdict.capital_usd ?? DESK_CAPITAL[0]!, hold_days: opts.hold ?? startRow?.verdict.hold_days ?? DESK_HOLD[1]! },
+    rows,
+    example: (() => {
+      const i = Math.min(EXAMPLE_ROW, rows.length - 1);
+      const r = rows[i];
+      return r ? { rank: r.rank, slug: r.slug, days: schedules[i] ?? [] } : { rank: 0, slug: '', days: [] };
+    })(),
+    totals: {
+      ...(first ?? { capital_usd: 0, hold_days: 0, weeks: 0, claim_multiple: 0, claim_usd: 0, gas_usd: 0, net_usd: 0, hours: 0, net_per_hour: 0, ratio: 0, tier: 'skip' as const }),
+      capital_usd: sum((r) => r.verdict.capital_usd),
+      claim_usd: claim,
+      gas_usd: gas,
+      net_usd: net,
+      hours: Math.round(hours * 100) / 100,
+      net_per_hour: hours > 0 ? Math.round((net / hours) * 100) / 100 : 0,
+      ratio,
+      tier: ratio >= 1 ? 'worth' : ratio >= 0.5 ? 'thin' : 'skip',
+      rows: rows.length,
+    },
+    by_tier: {
+      worth: rows.filter((r) => r.verdict.tier === 'worth').length,
+      thin: rows.filter((r) => r.verdict.tier === 'thin').length,
+      skip: rows.filter((r) => r.verdict.tier === 'skip').length,
+    },
+    days,
+  };
+}
+
+/** The desk's day table as CSV: one line a day, the desk's sums. */
+export function deskCsv(desk: FarmDesk): string {
+  return formula.csv(['day', 'week', 'rows', 'claim_cum_usd', 'gas_cum_usd', 'net_cum_usd'],
+    desk.days.map((d) => [d.day, d.week, d.rows, d.claim_cum_usd, d.gas_cum_usd, d.net_cum_usd]));
+}
+
 /** The live-token protocols, by market cap, for the dashboard's Live token view. */
 export function liveRows(snapshot: Snapshot): LiveRow[] {
   return snapshot.protocols
@@ -668,6 +804,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     target_study: targetStudy(snapshot, board),
     ablation: ablation(snapshot),
     breakdown: breakdown(snapshot, board),
+    desk: farmDesk(board),
     rows: board,
     live,
   };
@@ -762,6 +899,7 @@ export function dataScript(radar: RadarData): string {
     target_study: radar.target_study,
     ablation: radar.ablation,
     breakdown: radar.breakdown,
+    desk: { levers: radar.desk.levers, start: radar.desk.start },
     rows,
     live: radar.live
   };

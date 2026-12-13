@@ -73,6 +73,19 @@ Each row also carries a farm verdict: the model's claim for the position (capita
 over TVL) against the gas, its net and its net per hour, with a tier (worth the gas at 1x, thin from
 0.5x, skip below). It is a claim, not a promise.
 
+## The farm desk
+
+The Farm desk tab is the schedule day by day. It opens on the evidence chain: TVL from the
+snapshot, the implied value, the claim multiple (implied over TVL, capped at 20x), the capital,
+the claim, the hold and its weeks, the gas, the net, the hours and the net per hour, each with the
+line it comes from, ending in the verdict. Then the levers: capital ($50 to $250) and hold (15 to 90
+days), both stated numbers from the row's own record (the TVL bracket and the age bracket) that you
+may move to ask what if, a tier filter and a row picker. Then the day table: day 0 is the deposit and
+the first position, the claim accrues in a straight line, the gas is charged on day 0 and at the end
+of each paid week, and the last day is the withdraw. Two exports write the desk at the current
+levers: the days as CSV, and the levers, the whole board and the days as JSON. The page recomputes
+every number from `dashboard/formula.js`, the same file the program scores with.
+
 ## The page
 
 - A sortable table: rank, name, TVL, 7d, age, the TVL and category brackets, implied value.
@@ -81,9 +94,11 @@ over TVL) against the gas, its net and its net per hour, with a tier (worth the 
   farm plan.
 - A model panel: the formula, the calibration numbers, each bracket on and off, the held-out folds,
   the target study, the coefficient ablation and the breakdown of board rows 12-14.
+- The Farm desk tab: the evidence chain, the levers, the day table and the CSV and JSON exports.
 - The Live token view, and the target's status.
 
-State lives in the URL hash (`#q=`, `#category=`, `#p=`, `#tab=`), so a view can be linked.
+State lives in the URL hash (`#q=`, `#category=`, `#p=`, `#tab=`, and on the desk `#cap=`, `#hold=`,
+`#tier=`, `#farm=`), so a view can be linked.
 
 ## Tools
 

@@ -9,7 +9,7 @@
   var F = window.radarFormula;
   if (!DATA || !F) return;
   var app = document.getElementById('board');
-  var state = { q: '', category: 'all', tab: 'board', sort: 'rank', dir: 1, selected: null };
+  var state = { q: '', category: 'all', tab: 'board', sort: 'rank', dir: 1, selected: null, farm: { cap: null, hold: null, tier: 'all', slug: null } };
 
   var usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   function fmtUsd(n) {
@@ -72,6 +72,10 @@
     if (params.get('p')) state.selected = params.get('p');
     if (params.get('category')) state.category = params.get('category');
     if (params.get('tab')) state.tab = params.get('tab');
+    if (params.get('cap')) state.farm.cap = Number(params.get('cap'));
+    if (params.get('hold')) state.farm.hold = Number(params.get('hold'));
+    if (params.get('tier')) state.farm.tier = params.get('tier');
+    if (params.get('farm')) state.farm.slug = params.get('farm');
   }
   function writeHash() {
     var params = new URLSearchParams();
@@ -79,6 +83,10 @@
     if (state.category !== 'all') params.set('category', state.category);
     if (state.selected) params.set('p', state.selected);
     if (state.tab !== 'board') params.set('tab', state.tab);
+    if (state.farm.cap !== null) params.set('cap', String(state.farm.cap));
+    if (state.farm.hold !== null) params.set('hold', String(state.farm.hold));
+    if (state.farm.tier !== 'all') params.set('tier', state.farm.tier);
+    if (state.farm.slug) params.set('farm', state.farm.slug);
     var next = params.toString();
     if (next) window.history.replaceState(null, '', '#' + next);
     else window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -201,11 +209,12 @@
     select.addEventListener('change', function () { state.category = select.value; writeHash(); render(); });
     var boardTab = el('button', { type: 'button', 'aria-pressed': state.tab === 'board' ? 'true' : 'false', text: 'Pre-token', onclick: function () { state.tab = 'board'; writeHash(); render(); } });
     var liveTab = el('button', { type: 'button', 'aria-pressed': state.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: function () { state.tab = 'live'; writeHash(); render(); } });
+    var farmTab = el('button', { type: 'button', 'aria-pressed': state.tab === 'farm' ? 'true' : 'false', text: 'Farm desk', onclick: function () { state.tab = 'farm'; writeHash(); render(); } });
     return el('div', { class: 'controls' },
       el('div', { class: 'field' }, el('label', { for: 'q', text: 'Search' }), search),
       el('div', { class: 'field' }, el('label', { for: 'category', text: 'Category' }), select),
-      el('div', { class: 'field' }, el('span', { class: 'label', text: 'Token status' }), el('div', { class: 'tabs' }, boardTab, liveTab)),
-      el('span', { class: 'count', text: state.tab === 'board' ? rows().length + ' of ' + DATA.rows.length + ' rows shown' : DATA.live.length + ' live-token protocols' })
+      el('div', { class: 'field' }, el('span', { class: 'label', text: 'Token status' }), el('div', { class: 'tabs' }, boardTab, liveTab, farmTab)),
+      el('span', { class: 'count', text: state.tab === 'board' ? rows().length + ' of ' + DATA.rows.length + ' rows shown' : state.tab === 'live' ? DATA.live.length + ' live-token protocols' : DATA.rows.length + ' rows on the desk' })
     );
   }
 
@@ -462,6 +471,172 @@
     );
   }
 
+  // The farm desk: the evidence chain first, then the levers, then the days. Every number comes
+  // from dashboard/formula.js, the file the program scores with, so the page and board.json agree.
+  function pickedRow() {
+    var hit = state.farm.slug ? DATA.rows.filter(function (r) { return r.s === state.farm.slug; })[0] : null;
+    return hit || DATA.rows[11] || DATA.rows[0];
+  }
+  function capValue() { return state.farm.cap === null ? DATA.desk.start.capital_usd : state.farm.cap; }
+  function holdValue() { return state.farm.hold === null ? DATA.desk.start.hold_days : state.farm.hold; }
+  function leverOpts() { return { capital: capValue(), hold: holdValue() }; }
+  function dayDate(day) {
+    var t = Date.parse(DATA.as_of + 'T00:00:00Z');
+    return isNaN(t) ? '' : new Date(t + day * 86400000).toISOString().slice(0, 10);
+  }
+  function eqLine(label, value, cls) {
+    return el('div', { class: cls || null }, el('span', { text: label }), el('b', { text: value }));
+  }
+
+  function evidenceBlock(row) {
+    var p = asProtocol(row);
+    var v = F.deskVerdict(p, leverOpts());
+    var l = F.deskLevers(p, leverOpts());
+    return el('div', { class: 'study' },
+      h3('The evidence: every number and where it comes from'),
+      el('div', { class: 'equation' },
+        eqLine('TVL (the snapshot)', fmtFull(row.t)),
+        eqLine('implied value (the model, rank ' + row.r + ')', fmtFull(row.i)),
+        eqLine('claim multiple = implied / TVL, capped at ' + F.FARM_MULTIPLE_CAP + 'x', l.multiple.toFixed(4) + 'x'),
+        eqLine('capital (the TVL bracket, or the slider)', fmtFull(v.capital_usd)),
+        eqLine('claim = capital x multiple', '$' + v.claim_usd.toFixed(2)),
+        eqLine('hold (the age bracket, or the slider)', v.hold_days + ' days, ' + v.weeks + ' weeks'),
+        eqLine('gas = $' + l.setupGas + ' setup and first position + $' + l.weeklyGas + ' x ' + v.weeks + ' weeks', '$' + v.gas_usd.toFixed(2)),
+        eqLine('net = claim - gas (the capital comes back)', fmtSigned(v.net_usd)),
+        eqLine('hours = 55 min setup + 10 min x weeks', v.hours.toFixed(2) + 'h'),
+        eqLine('net per hour', fmtSigned(v.net_per_hour)),
+        el('div', { class: 'total' }, el('span', { text: '= the verdict' }), el('b', { text: verdictLabel(v.tier) + ' (' + v.ratio.toFixed(2) + 'x gas)' }))
+      ),
+      el('p', { class: 'sub', text: 'Row #' + row.r + ' ' + row.n + ' on ' + chainText(row) + '. At its own levers: $' + F.farmEconomics(p).capital_usd + ' and ' + F.farmEconomics(p).hold_days + ' days.' })
+    );
+  }
+
+  function leverControls() {
+    var caps = DATA.desk.levers.capital_usd;
+    var holds = DATA.desk.levers.hold_days;
+    var cap = el('input', { type: 'range', id: 'cap', min: '0', max: String(caps.length - 1), step: '1', value: String(Math.max(0, caps.indexOf(capValue()))), 'aria-label': 'Capital at work' });
+    var hold = el('input', { type: 'range', id: 'hold', min: '0', max: String(holds.length - 1), step: '1', value: String(Math.max(0, holds.indexOf(holdValue()))), 'aria-label': 'Hold, in days' });
+    var tier = el('select', { id: 'tier', 'aria-label': 'Filter the board lines by tier' }, ['all', 'worth', 'thin', 'skip'].map(function (t) {
+      return el('option', { value: t, text: t === 'all' ? 'All tiers' : verdictLabel(t), selected: t === state.farm.tier ? 'selected' : null });
+    }));
+    var picker = el('select', { id: 'farm-row', 'aria-label': 'The row whose days the desk shows' }, DATA.rows.map(function (r) {
+      return el('option', { value: r.s, text: '#' + r.r + ' ' + r.n, selected: r.s === pickedRow().s ? 'selected' : null });
+    }));
+    function moved() {
+      document.getElementById('cap-out').textContent = fmtFull(capValue());
+      document.getElementById('hold-out').textContent = holdValue() + ' days';
+      refreshDesk();
+    }
+    cap.addEventListener('input', function () { state.farm.cap = caps[+cap.value]; writeHash(); moved(); });
+    hold.addEventListener('input', function () { state.farm.hold = holds[+hold.value]; writeHash(); moved(); });
+    tier.addEventListener('change', function () { state.farm.tier = tier.value; writeHash(); refreshDesk(); });
+    picker.addEventListener('change', function () { state.farm.slug = picker.value; writeHash(); render(); });
+    return el('div', { class: 'levers' },
+      el('div', { class: 'lever' }, el('span', { class: 'label' }, el('label', { for: 'cap', text: 'Capital at work' }), el('b', { id: 'cap-out', text: fmtFull(capValue()) })), cap),
+      el('div', { class: 'lever' }, el('span', { class: 'label' }, el('label', { for: 'hold', text: 'Hold' }), el('b', { id: 'hold-out', text: holdValue() + ' days' })), hold),
+      el('div', { class: 'lever' }, el('span', { class: 'label', text: 'Board lines' }), tier),
+      el('div', { class: 'lever grow' }, el('span', { class: 'label', text: 'The days of' }), picker)
+    );
+  }
+
+  function dayTable(row, o) {
+    var days = F.deskDays(asProtocol(row), o);
+    var tbody = el('tbody');
+    days.forEach(function (d) {
+      tbody.appendChild(el('tr', { class: d.action ? 'has-action' : null },
+        el('td', { class: 'num', text: String(d.day) }),
+        el('td', { class: 'num sub', text: dayDate(d.day) }),
+        el('td', { class: 'num sub', text: 'w' + d.week }),
+        el('td', { text: d.action || '' }),
+        el('td', { class: 'num', text: d.gas_usd ? '$' + d.gas_usd : '' }),
+        el('td', { class: 'num', text: '$' + d.claim_cum_usd.toFixed(2) }),
+        el('td', { class: 'num', text: '$' + d.gas_cum_usd.toFixed(2) }),
+        el('td', { class: 'num ' + (d.net_cum_usd < 0 ? 'neg' : 'pos'), text: fmtSigned(d.net_cum_usd) })
+      ));
+    });
+    return el('div', { class: 'study' },
+      h3('The days: #' + row.r + ' ' + row.n),
+      el('p', { class: 'cal-note', text: 'Day 0 is the deposit and the first position. The claim accrues in a straight line to the horizon, the gas is charged on day 0 and at the start of each week, and day ' + (days.length - 1) + ' is the withdraw.' }),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'day-table' },
+        el('caption', { class: 'sub', text: 'Straight-line claim, no compounding, no fees beyond gas.' }),
+        el('thead', null, el('tr', null, ['Day', 'Date', 'Week', 'Action', 'Gas', 'Claim so far', 'Gas so far', 'Net so far'].map(function (h) {
+          return el('th', { scope: 'col', text: h });
+        }))),
+        tbody))
+    );
+  }
+
+  function exportDesk(kind) {
+    var row = pickedRow();
+    var o = leverOpts();
+    var v = F.deskVerdict(asProtocol(row), o);
+    var days = F.deskDays(asProtocol(row), o);
+    var text, name;
+    if (kind === 'csv') {
+      text = '# ' + row.n + ' (' + row.s + '), capital $' + v.capital_usd + ', hold ' + v.hold_days + ' days, claim multiple ' + v.claim_multiple.toFixed(4) + 'x\n' +
+        F.csv(['day', 'date', 'week', 'action', 'gas_usd', 'gas_cum_usd', 'claim_cum_usd', 'net_cum_usd'], days.map(function (d) {
+          return [d.day, dayDate(d.day), d.week, d.action, d.gas_usd, d.gas_cum_usd, d.claim_cum_usd, d.net_cum_usd];
+        }));
+      name = 'farm-desk-' + row.s + '.csv';
+    } else {
+      var board = DATA.rows.map(function (r) {
+        var b = F.deskVerdict(asProtocol(r), o);
+        return { rank: r.r, slug: r.s, name: r.n, capital_usd: b.capital_usd, hold_days: b.hold_days, weeks: b.weeks, claim_multiple: b.claim_multiple, claim_usd: b.claim_usd, gas_usd: b.gas_usd, net_usd: b.net_usd, hours: b.hours, net_per_hour: b.net_per_hour, ratio: b.ratio, tier: b.tier };
+      });
+      text = JSON.stringify({ as_of: DATA.as_of, levers: { capital_usd: v.capital_usd, hold_days: v.hold_days, multiple_cap: DATA.desk.levers.multiple_cap }, row: row.s, days: days, board: board }, null, 2) + '\n';
+      name = 'farm-desk.json';
+    }
+    var url = URL.createObjectURL(new Blob([text], { type: kind === 'csv' ? 'text/csv' : 'application/json' }));
+    var a = el('a', { href: url, download: name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function deskBody() {
+    var o = leverOpts();
+    var rows = DATA.rows.map(function (r) { return { row: r, v: F.deskVerdict(asProtocol(r), o) }; });
+    var shown = rows.filter(function (x) { return state.farm.tier === 'all' || x.v.tier === state.farm.tier; });
+    var claim = 0, gas = 0, net = 0, hours = 0, count = { worth: 0, thin: 0, skip: 0 };
+    shown.forEach(function (x) { claim += x.v.claim_usd; gas += x.v.gas_usd; net += x.v.net_usd; hours += x.v.hours; count[x.v.tier]++; });
+    return el('div', { class: 'desk-body' },
+      el('div', { class: 'desk-sum' },
+        el('b', { text: shown.length + ' of ' + rows.length + ' rows shown' }),
+        el('span', { text: 'claim $' + claim.toFixed(2) + ' \u00b7 gas $' + gas.toFixed(2) + ' \u00b7 net ' + fmtSigned(net) + ' \u00b7 ' + fmtSigned(hours > 0 ? net / hours : 0) + '/hour' }),
+        el('span', { class: 'sub', text: 'of the shown rows: worth ' + count.worth + ', thin ' + count.thin + ', skip ' + count.skip + '. The filter changes the lines, not the days.' })
+      ),
+      dayTable(pickedRow(), o),
+      el('div', { class: 'export' },
+        el('span', { class: 'sub', text: 'Export the desk at these levers:' }),
+        el('button', { type: 'button', text: 'CSV, the days', onclick: function () { exportDesk('csv'); } }),
+        el('button', { type: 'button', text: 'JSON, levers, board and days', onclick: function () { exportDesk('json'); } })
+      )
+    );
+  }
+
+  function refreshDesk() {
+    var ev = document.getElementById('desk-evidence');
+    var body = document.getElementById('desk-body');
+    if (!ev || !body) return;
+    ev.textContent = '';
+    ev.appendChild(evidenceBlock(pickedRow()));
+    body.textContent = '';
+    body.appendChild(deskBody());
+  }
+
+  function farmDeskPanel() {
+    return el('section', { class: 'panel desk' },
+      el('div', { class: 'desk-head' },
+        el('h2', { text: 'Farm desk: the schedule, day by day' }),
+        el('p', { class: 'cal-note', text: 'Proof first: the chain from the snapshot figures to the verdict, then the levers, then the days. The levers are stated numbers from the row\u2019s own record (the TVL bracket and the age bracket), and you may move them to ask what if.' })
+      ),
+      el('div', { id: 'desk-evidence' }, evidenceBlock(pickedRow())),
+      leverControls(),
+      el('div', { id: 'desk-body' }, deskBody())
+    );
+  }
+
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', function () { state.selected = null; writeHash(); render(); });
 
@@ -550,7 +725,8 @@
     shell.appendChild(hero());
     shell.appendChild(controls());
     if (state.tab === 'board') shell.appendChild(glance());
-    shell.appendChild(state.tab === 'board' ? boardTable() : liveTable());
+    if (state.tab === 'farm') shell.appendChild(farmDeskPanel());
+    else shell.appendChild(state.tab === 'board' ? boardTable() : liveTable());
     if (state.tab === 'board') shell.appendChild(modelPanel());
     shell.appendChild(el('p', { class: 'sub', text: 'Implied value is the entry\u2019s own model, not a price and not a promise: it ranks pre-token protocols by what a token would be worth if the protocol\u2019s record stayed as it is. Source: ' + DATA.source + '.' }));
     app.appendChild(shell);

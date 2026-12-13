@@ -170,3 +170,31 @@ tbody tr[data-selected="true"] { background: var(--signal-soft); box-shadow: ins
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* ---- the farm desk ---------------------------------------------------------------------- */
+.desk-head h2 { font-size: 18px; margin-bottom: var(--s2); }
+.desk .study { padding: var(--s4) var(--s5); border-top: 1px solid var(--line); }
+.desk .study h3 { font-size: 14px; margin-bottom: var(--s3); }
+.levers { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: end; padding: var(--s4) var(--s5); border-top: 1px solid var(--line); background: var(--paper); }
+.lever { display: grid; gap: 6px; min-width: 180px; }
+.lever.grow { flex: 1; min-width: 240px; }
+.lever .label { display: flex; justify-content: space-between; gap: var(--s3); font-family: var(--sans); font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.lever .label b { font-family: var(--mono); color: var(--ink); font-size: 13px; text-transform: none; letter-spacing: 0; }
+.lever input[type=range] { width: 100%; accent-color: var(--signal); }
+.lever select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-family: var(--sans); font-size: 13px; }
+.desk-body { border-top: 1px solid var(--line); }
+.desk-sum { display: grid; gap: 4px; padding: var(--s4) var(--s5); font-family: var(--mono); font-size: 13px; }
+.desk-sum b { font-family: var(--sans); font-size: 14px; }
+.table-wrap { overflow-x: auto; max-height: 520px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.day-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+.day-table caption { text-align: left; padding: var(--s2) var(--s3); font-family: var(--sans); }
+.day-table th, .day-table td { padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.day-table th { position: sticky; top: 0; background: var(--paper); font-family: var(--sans); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.day-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.day-table td.neg { color: var(--red); }
+.day-table td.pos { color: var(--signal); }
+.day-table tr.has-action td { background: var(--paper); }
+.export { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; padding: var(--s4) var(--s5); border-top: 1px solid var(--line); }
+.export button { padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-family: var(--sans); font-size: 13px; cursor: pointer; }
+.export button:hover { border-color: var(--signal); color: var(--signal); }
+.desk .equation { max-width: 900px; }

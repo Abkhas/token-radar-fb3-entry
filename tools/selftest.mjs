@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import formula from '../dashboard/formula.js';
-import { boardIssue, BREAKDOWN_RANKS, buildRadar, dataScript, GLANCE_ROWS, parseSnapshot } from '../lib/model.ts';
+import { boardIssue, BREAKDOWN_RANKS, buildRadar, dataScript, deskCsv, GLANCE_ROWS, parseSnapshot } from '../lib/model.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const arg = (name, fallback) => {
@@ -123,6 +123,35 @@ t('every row carries a farm verdict that its own numbers add up to', board.every
 }), 'claim, net, hours, net per hour, ratio and tier all recomputed');
 t('the farm verdict names all three tiers where the row earns them', ['worth', 'thin', 'skip'].every((tier) => board.some((r) => r.farm_verdict.tier === tier)), board.filter((r) => r.farm_verdict.tier === 'worth').length + ' worth, ' + board.filter((r) => r.farm_verdict.tier === 'thin').length + ' thin, ' + board.filter((r) => r.farm_verdict.tier === 'skip').length + ' skip');
 t('the breakdown rows carry their board row\u2019s farm economics and verdict', radar.breakdown.every((b) => { const r = board.find((x) => x.rank === b.rank); return JSON.stringify(b.farm_economics) === JSON.stringify(r.farm_economics) && JSON.stringify(b.farm_verdict) === JSON.stringify(r.farm_verdict); }), 'rows ' + BREAKDOWN_RANKS.join(', '));
+
+// ---- the farm desk
+const desk = radar.desk;
+t('the desk opens on stated levers from its own list', desk.levers.capital_usd.includes(desk.start.capital_usd) && desk.levers.hold_days.includes(desk.start.hold_days), `$${desk.start.capital_usd}, ${desk.start.hold_days} days`);
+t('the desk has a row for every board row, in rank order', desk.rows.length === board.length && desk.rows.every((r, i) => r.rank === i + 1 && r.slug === board[i].slug), `${desk.rows.length} rows`);
+t('the desk opens on the example row', desk.example.rank === desk.rows[11].rank && desk.example.slug === desk.rows[11].slug && desk.example.days.length === desk.start.hold_days + 1, `row ${desk.example.rank}, ${desk.example.days.length} days`);
+t('every desk row\u2019s verdict is the formula at the desk\u2019s levers', desk.rows.every((r) => JSON.stringify(r.verdict) === JSON.stringify(formula.deskVerdict({ slug: r.slug, name: r.name, category: r.category, chains: r.chains, tvl_usd: r.tvl_usd, change_7d: board.find((b) => b.slug === r.slug).change_7d, age_days: board.find((b) => b.slug === r.slug).age_days }, desk.start))), 'recomputed every row');
+t('the board\u2019s verdict is the desk at the row\u2019s own levers', board.every((r) => {
+  const v = formula.deskVerdict({ ...r }, {});
+  const b = r.farm_verdict;
+  return b.claim_usd === v.claim_usd && b.gas_usd === v.gas_usd && b.net_usd === v.net_usd && b.hours === v.hours && b.net_per_hour === v.net_per_hour && b.ratio === v.ratio && b.tier === v.tier;
+}), 'claim, gas, net, hours, net per hour, ratio and tier');
+const days = desk.example.days;
+t('the day table runs 0..hold, one line a day', days.every((d, i) => d.day === i) && days[0].day === 0 && days[days.length - 1].day === desk.start.hold_days, `${days.length} days`);
+t('the day table deposits on day 0 and withdraws on the last day', days[0].action === 'deposit' && days[days.length - 1].action === 'withdraw', days[0].action + ' .. ' + days[days.length - 1].action);
+t('every weekly gas charge lands on a week boundary or the withdraw', days.every((d) => d.gas_usd === 0 || d.day === 0 || d.day % 7 === 0 || d.day === desk.start.hold_days), 'day 0, days 7k and the last day');
+t('the day table\u2019s gas adds up to its verdict', days[days.length - 1].gas_cum_usd === desk.rows[11].verdict.gas_usd, `$${days[days.length - 1].gas_cum_usd} = $${desk.rows[11].verdict.gas_usd}`);
+t('the claim rises every day and ends at the verdict', days.every((d, i) => i === 0 || d.claim_cum_usd >= days[i - 1].claim_cum_usd) && Math.abs(days[days.length - 1].claim_cum_usd - desk.rows[11].verdict.claim_usd) <= 0.01, `ends ${days[days.length - 1].claim_cum_usd}`);
+t('the day table\u2019s net is the claim minus the gas every day', days.every((d) => Math.abs(d.net_cum_usd - (d.claim_cum_usd - d.gas_cum_usd)) <= 0.01), 'checked every day');
+t('the desk totals add up over its rows', desk.totals.rows === desk.rows.length && Math.abs(desk.totals.claim_usd - desk.rows.reduce((s, r) => s + r.verdict.claim_usd, 0)) <= 0.05 && Math.abs(desk.totals.gas_usd - desk.rows.reduce((s, r) => s + r.verdict.gas_usd, 0)) <= 0.05 && desk.totals.net_usd === r2(desk.totals.claim_usd - desk.totals.gas_usd), `claim $${desk.totals.claim_usd}, gas $${desk.totals.gas_usd}`);
+t('the desk\u2019s tier counts add up to its rows', desk.by_tier.worth + desk.by_tier.thin + desk.by_tier.skip === desk.rows.length, `${desk.by_tier.worth} worth, ${desk.by_tier.thin} thin, ${desk.by_tier.skip} skip`);
+t('the desk day sums run to the longest row\u2019s horizon', desk.days.length === Math.max(...desk.rows.map((r) => r.verdict.hold_days)) + 1 && desk.days.every((d, i) => d.day === i), `${desk.days.length} days`);
+t('the claim multiple is capped', desk.rows.every((r) => r.verdict.claim_multiple <= formula.FARM_MULTIPLE_CAP), `cap ${formula.FARM_MULTIPLE_CAP}x, max ${Math.max(...desk.rows.map((r) => r.verdict.claim_multiple)).toFixed(4)}x`);
+const deskCsvText = deskCsv(desk);
+t('the desk\u2019s CSV is a header and one line a day', deskCsvText.split('\n').length === desk.days.length + 2 && deskCsvText.startsWith('day,week,rows,claim_cum_usd,gas_cum_usd,net_cum_usd\n'), `${desk.days.length} day lines`);
+t('the CSV quotes a cell with a comma and defuses a formula', formula.csv(['a', 'b'], [['x,y', '=1+1']]) === 'a,b\n"x,y",\'=1+1\n', 'quoted and prefixed with a quote');
+t('the desk is deterministic', JSON.stringify(desk) === JSON.stringify(buildRadar(snapshot).radar.desk), 'two runs, same numbers');
+t('data.js carries the desk\u2019s levers and start', data.desk.levers.capital_usd.length === desk.levers.capital_usd.length && data.desk.start.capital_usd === desk.start.capital_usd && data.desk.start.hold_days === desk.start.hold_days, `$${data.desk.start.capital_usd}, ${data.desk.start.hold_days} days`);
+t('board.json\u2019s desk carries the example days, not every row\u2019s', desk.example.days.length === desk.start.hold_days + 1 && !('days' in desk.rows[0]), `example ${desk.example.days.length} days, rows carry their verdict only`);
 
 // ---- the refusals
 const tieBoard = buildRadar(parseSnapshot(JSON.stringify({

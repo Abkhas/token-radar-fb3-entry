@@ -264,22 +264,76 @@
   // capital stays in the position. Tiers: worth at 1x gas, thin from 0.5x, skip below.
   function round2(x) { return Math.round(x * 100) / 100; }
 
-  function farmVerdict(p) {
+  // ---- the farm desk ---------------------------------------------------------------------
+  // A row's day-by-day schedule. The levers are stated numbers from the row's own record: the
+  // capital (a TVL bracket) and the hold (an age bracket). The claim multiple is the model's own
+  // implied / TVL, capped at FARM_MULTIPLE_CAP so one row cannot promise the moon. The claim
+  // accrues in a straight line to the horizon; the gas is the setup and first position on day 0,
+  // then $2 at the start of each week. The capital comes back, so the net is the claim minus gas.
+  var FARM_MULTIPLE_CAP = 20;
+
+  function claimMultiple(p) {
+    if (!(p.tvl_usd > 0)) return 0;
+    return Math.min(impliedValue(p).implied / p.tvl_usd, FARM_MULTIPLE_CAP);
+  }
+
+  // A row's levers: its own unless the desk passes its own (opts.capital, opts.hold).
+  function deskLevers(p, opts) {
+    var o = opts || {};
     var econ = farmEconomics(p);
-    var claim = p.tvl_usd > 0 ? econ.capital_usd * impliedValue(p).implied / p.tvl_usd : 0;
-    var shown = round2(claim);
-    var net = round2(shown - econ.gas_usd);
-    var hours = round2(econ.time_minutes / 60);
-    var ratio = round2(econ.gas_usd > 0 ? claim / econ.gas_usd : 0);
+    var capital = o.capital === undefined ? econ.capital_usd : o.capital;
+    var hold = Math.max(1, o.hold === undefined ? econ.hold_days : o.hold);
+    return { capital: capital, hold: hold, weeks: Math.ceil(hold / 7), setupGas: 3 + (capital >= 150 ? 8 : 4), weeklyGas: 2, multiple: claimMultiple(p) };
+  }
+
+  function deskVerdict(p, opts) {
+    var l = deskLevers(p, opts);
+    var gas = l.setupGas + l.weeklyGas * l.weeks;
+    var claim = round2(l.capital * l.multiple);
+    var net = round2(claim - gas);
+    var hours = round2((55 + 10 * l.weeks) / 60);
+    var ratio = round2(gas > 0 ? claim / gas : 0);
     return {
-      claim_usd: shown,
-      gas_usd: econ.gas_usd,
-      net_usd: net,
-      hours: hours,
+      capital_usd: l.capital, hold_days: l.hold, weeks: l.weeks, claim_multiple: l.multiple,
+      claim_usd: claim, gas_usd: gas, net_usd: net, hours: hours,
       net_per_hour: hours > 0 ? round2(net / hours) : 0,
-      ratio: ratio,
-      tier: ratio >= 1 ? 'worth' : ratio >= 0.5 ? 'thin' : 'skip'
+      ratio: ratio, tier: ratio >= 1 ? 'worth' : ratio >= 0.5 ? 'thin' : 'skip'
     };
+  }
+
+  // The board's verdict is the desk at the row's own levers.
+  function farmVerdict(p) {
+    var v = deskVerdict(p, {});
+    return { claim_usd: v.claim_usd, gas_usd: v.gas_usd, net_usd: v.net_usd, hours: v.hours, net_per_hour: v.net_per_hour, ratio: v.ratio, tier: v.tier };
+  }
+
+  // Every day from the deposit to the horizon, with its gas, its action and the running numbers.
+  function deskDays(p, opts) {
+    var l = deskLevers(p, opts);
+    var days = [];
+    var gas = 0;
+    for (var d = 0; d <= l.hold; d++) {
+      var today = d === 0 ? l.setupGas : (d % 7 === 0 || d === l.hold) && d > 0 ? l.weeklyGas : 0;
+      gas += today;
+      var claim = round2(l.capital * l.multiple * d / l.hold);
+      days.push({
+        day: d, week: Math.floor(d / 7) + 1, gas_usd: today, gas_cum_usd: round2(gas),
+        claim_cum_usd: claim, net_cum_usd: round2(claim - gas),
+        action: d === 0 ? 'deposit' : d === l.hold ? 'withdraw' : today > 0 ? 'harvest' : ''
+      });
+    }
+    return days;
+  }
+
+  // A table as CSV text: a cell with a comma, a quote or a newline is quoted, and a cell that starts
+  // with = + - @ gets a leading ' so a spreadsheet cannot run a protocol name as a formula.
+  function csv(header, rows) {
+    function cell(v) {
+      var s = String(v === null || v === undefined ? '' : v);
+      if (/^[=+\-@]/.test(s)) s = "'" + s;
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    return [header].concat(rows).map(function (r) { return r.map(cell).join(','); }).join('\n') + '\n';
   }
 
   // A step as one string within the gate's 20..600 characters.
@@ -314,6 +368,12 @@
     stepText: stepText,
     farmEconomics: farmEconomics,
     farmVerdict: farmVerdict,
+    FARM_MULTIPLE_CAP: FARM_MULTIPLE_CAP,
+    claimMultiple: claimMultiple,
+    deskLevers: deskLevers,
+    deskVerdict: deskVerdict,
+    deskDays: deskDays,
+    csv: csv,
     capitalFor: capitalFor,
     holdDaysFor: holdDaysFor
   };
