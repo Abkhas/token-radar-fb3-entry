@@ -104,6 +104,17 @@ t('the breakdown carries rows 12-14 with every bracket', radar.breakdown.length 
 t('each breakdown row multiplies back to its value', radar.breakdown.every((b) => { const p = board.find((r) => r.rank === b.rank); const product = b.terms.reduce((s, x) => s * x.factor, p.tvl_usd); return Math.round(product) === b.implied_value_usd; }), 'product of TVL and the brackets');
 t('the glance block has its rows', board.length >= GLANCE_ROWS, `${GLANCE_ROWS} of ${board.length}`);
 
+// ---- the held-out check and the farm economics
+const ho = cal.holdout;
+t('the held-out check has folds that each split the universe', ho.folds.length === ho.splits && ho.folds.length >= 2 && ho.folds.every((f) => f.fit + f.test === cal.universe) && ho.folds.every((f) => f.fit > 0 && f.test > 0), `${ho.folds.length} folds, every one ${ho.folds[0].fit}/${ho.folds[0].test}`);
+t('every held-out number is a correlation in [-1, 1]', [ho.rho_in_mean, ho.rho_out_mean, ho.rho_line_mean, ho.rho_prior_mean, ho.rho_tvl_mean, ho.rho_out_min, ho.rho_out_max, ho.rho_tvl_min, ho.rho_tvl_max, ...ho.folds.flatMap((f) => [f.rho_in, f.rho_out, f.rho_line, f.rho_prior, f.rho_tvl])].every(inRange), 'all in range');
+t('the held-out range and win counts add up', ho.rho_out_min <= ho.rho_out_mean && ho.rho_out_mean <= ho.rho_out_max && ho.rho_tvl_min <= ho.rho_tvl_mean && ho.rho_tvl_mean <= ho.rho_tvl_max && ho.line_wins <= ho.splits && ho.prior_wins <= ho.splits, `held-out ${ho.rho_out_min}..${ho.rho_out_max} vs TVL ${ho.rho_tvl_min}..${ho.rho_tvl_max}, line wins ${ho.line_wins}/${ho.splits}, prior wins ${ho.prior_wins}/${ho.splits}`);
+t('the held-out category prior is reported, not assumed better', ho.prior_wins <= ho.splits / 2, `prior beats TVL in ${ho.prior_wins} of ${ho.splits} folds: no better than chance, and the page says so`);
+t('the held-out check is deterministic', JSON.stringify(ho) === JSON.stringify(buildRadar(snapshot).radar.calibration.holdout), 'two runs, same numbers');
+const econ = board.map((r) => r.farm_economics);
+t('every row carries its farm economics', econ.length === board.length && econ.every((e) => e.capital_usd > 0 && e.hold_days > 0 && e.weeks === Math.ceil(e.hold_days / 7) && e.gas_usd === e.setup_gas_usd + e.weekly_gas_usd * e.weeks && e.outlay_usd === e.capital_usd + e.gas_usd), 'capital, hold, weeks, gas and outlay all add up');
+t('the economics is the one the plan states', board.every((r) => r.farm_economics.capital_usd === formula.capitalFor({ tvl_usd: r.tvl_usd }) && r.farm_economics.hold_days === formula.holdDaysFor(r.age_days)), 'the same capital and hold the steps use');
+
 // ---- the refusals
 const tieBoard = buildRadar(parseSnapshot(JSON.stringify({
   as_of: '2026-11-14', source: 'selftest', floor_usd: 50_000_000,

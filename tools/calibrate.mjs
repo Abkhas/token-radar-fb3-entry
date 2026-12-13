@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import formula from '../dashboard/formula.js';
-import { ablation, ageDays, breakdown, buildRadar, calibration, parseSnapshot, spearman, targetStudy } from '../lib/model.ts';
+import { ablation, ageDays, breakdown, buildRadar, calibration, heldOut, parseSnapshot, spearman, targetStudy } from '../lib/model.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const snapshot = parseSnapshot(readFileSync(join(root, 'token-radar-01-kit', 'input', 'snapshot.json'), 'utf8'));
@@ -81,6 +81,14 @@ for (const [label, value] of table) process.stdout.write(`  ${value.toFixed(4)} 
 const cal = calibration(snapshot);
 process.stdout.write(`\nplacebos (400 seeded draws):\n  shuffled market caps: mean ${cal.placebo_mean.toFixed(4)}, p95 ${cal.placebo_p95.toFixed(4)}\n  shuffled category labels: mean ${cal.category_placebo_mean.toFixed(4)}, p95 ${cal.category_placebo_p95.toFixed(4)}\n\neach bracket, on and off:\n`);
 for (const term of cal.terms) process.stdout.write(`  ${term.label}: without ${term.without.toFixed(4)}, with ${term.with_it.toFixed(4)}, delta ${(term.with_it - term.without >= 0 ? '+' : '')}${(term.with_it - term.without).toFixed(4)}\n`);
+
+// ---- the held-out check
+const ho = heldOut(snapshot);
+process.stdout.write('\nthe held-out check (fit the calibration on one half, score the other):\n');
+process.stdout.write(`  ${ho.splits} folds over 5 seeds, each fit on ${ho.folds[0].fit}, tested on ${ho.folds[0].test}:\n`);
+process.stdout.write(`  mean: in-sample ${ho.rho_in_mean.toFixed(4)}, held-out ${ho.rho_out_mean.toFixed(4)}, TVL line ${ho.rho_line_mean.toFixed(4)}, category prior ${ho.rho_prior_mean.toFixed(4)}, TVL alone ${ho.rho_tvl_mean.toFixed(4)}\n`);
+process.stdout.write(`  held-out range ${ho.rho_out_min.toFixed(4)}..${ho.rho_out_max.toFixed(4)}, TVL alone ${ho.rho_tvl_min.toFixed(4)}..${ho.rho_tvl_max.toFixed(4)}; the TVL line beats TVL alone in ${ho.line_wins} of ${ho.splits} folds, the category prior in ${ho.prior_wins}.\n`);
+process.stdout.write('  the line is a wash against TVL alone; the category prior is no better than chance out of sample, so it is overfit at K=5.\n');
 
 // ---- the target bracket, the coefficient ablation and rows 12-14
 const { board } = buildRadar(snapshot);

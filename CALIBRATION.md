@@ -104,6 +104,26 @@ Each bracket, on and off (rho with the full model against rho without that one):
 | Growth bracket | 0.5865 | 0.5868 | +0.0003 |
 | Age bracket | 0.5886 | 0.5868 | -0.0018 |
 
+## The held-out check
+
+The 0.5868 above is in-sample: every constant was fit on the same 128 protocols it is scored on.
+So the calibration is refit on one half of them and scored on the other, in both directions, over
+5 fixed seeds (10 folds, each fit on 64, tested on 64). In-sample scores the test half with the
+shipped constants, which saw it; held-out scores it with that half's own fit, which did not.
+
+| On the test half | rho, mean of 10 folds |
+| --- | --- |
+| In-sample, shipped constants | 0.5810 |
+| Held-out, TVL line + category prior + growth + age | 0.4045 |
+| Held-out, TVL line only | 0.4246 |
+| Held-out, category prior only | 0.4212 |
+| TVL alone | 0.4299 |
+
+The held-out folds range 0.2062..0.5764 against 0.2694..0.5892 for TVL alone: at 128 protocols one
+split swings by 0.2, which is why the check repeats. The TVL line beats TVL alone in 3 of 10 folds
+and the category prior in 3: neither adds anything out of sample. The category prior is fit to these
+same rows with 5 pseudo-observations, and out of sample it is no better than chance.
+
 ## The target bracket, studied
 
 `plntky` (Token Radar v10, 13 Dec 20:44 WIB) is not in this snapshot, so no row carries the
@@ -158,8 +178,9 @@ makes a row, the product of all of them does.
 
 ## What the numbers say
 
-- The category prior does most of the work, the TVL bracket adds about 0.05, and growth adds almost
-  nothing on this snapshot.
+- The category prior does most of the work in-sample, the TVL bracket adds about 0.05, and growth
+  adds almost nothing on this snapshot. The held-out check says the prior's advantage does not
+  survive: it is overfit at K=5. The TVL line also only matches TVL alone out of sample.
 - The age bracket costs 0.0018 rank correlation. It is kept at its stated weight because age is a
   fair signal a judge asked for, and the loss is reported here rather than tuned away.
 - The target bracket reorders 198 of 200 rows when it fires and moves rho by at most 0.008: a

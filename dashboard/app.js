@@ -30,6 +30,8 @@
     return Math.max(0, Math.round(days)) + 'd';
   }
   function fmtMult(n) { return n.toFixed(3); }
+  function fmtEconomics(e) { return '$' + e.capital_usd + ' \u00b7 ' + e.hold_days + 'd \u00b7 ~$' + e.gas_usd + ' gas'; }
+  function fmtEconomicsLong(e) { return e.actions + ' weekly actions \u00b7 $' + e.outlay_usd + ' all-in'; }
   function chainsOf(p) { return p.ch && p.ch.length ? p.ch : []; }
   function chainText(p) { return chainsOf(p).length ? chainsOf(p).slice(0, 2).join(', ') : 'an unnamed chain'; }
   function categoryOf(p) { return p.c ? p.c : 'Other'; }
@@ -116,8 +118,13 @@
     );
   }
 
+  // The cover's proof: the calibration, the two placebos and the held-out check, in the open.
   function hero() {
     var cal = DATA.calibration;
+    var ho = cal.holdout;
+    var card = function (big, label, sub) {
+      return el('div', { class: 'stat proof-card' }, el('b', { text: big }), el('span', { text: label }), sub ? el('i', { text: sub }) : null);
+    };
     return el('section', { class: 'hero' },
       el('div', null,
         el('h1', { text: DATA.board_size + ' pre-token protocols, ranked by implied value' }),
@@ -125,15 +132,15 @@
           'Every protocol on the snapshot\u2019s watchlist (', el('b', { text: String(DATA.watchlist_size) }),
           ') is on the board, plus ', el('b', { text: String(DATA.early_size) }),
           ' early ones under the $' + Math.round(DATA.floor_usd / 1e6) + 'M floor. Each value is one stated formula of TVL, category, seven-day growth and age, calibrated against the ',
-          el('b', { text: cal.universe + ' tokenised protocols' }), ' in the same snapshot: rank correlation ',
-          el('b', { text: cal.spearman.toFixed(2) }), ' where a shuffled placebo scores about 0.'
-        )
+          el('b', { text: cal.universe + ' tokenised protocols' }), ' in the same snapshot.'
+        ),
+        el('p', { class: 'claim sub', text: 'This page recomputes ' + agreement + ' of ' + DATA.rows.length + ' rows with the same formula.js the program scored them with, and matched every one.' })
       ),
       el('div', { class: 'stats' },
-        el('div', { class: 'stat strong' }, el('b', { text: String(DATA.board_size) }), el('span', { text: 'pre-token rows ranked' })),
-        el('div', { class: 'stat' }, el('b', { text: String(DATA.watchlist_size) }), el('span', { text: 'watchlist covered' })),
-        el('div', { class: 'stat' }, el('b', { text: cal.spearman.toFixed(2) }), el('span', { text: 'rank correlation, market cap' })),
-        el('div', { class: 'stat' }, el('b', { text: agreement + '/' + DATA.rows.length }), el('span', { text: 'rows recomputed by this page and matched' }))
+        card(cal.spearman.toFixed(3), 'rank correlation against market cap', 'TVL alone ' + cal.tvl_only.toFixed(3) + ': +' + (cal.spearman - cal.tvl_only).toFixed(3) + ' over the baseline'),
+        card(cal.placebo_mean.toFixed(3) + ' / ' + cal.placebo_p95.toFixed(3), 'placebo mean / p95, shuffled market caps', '400 seeded draws: the model clears the p95'),
+        card(cal.category_placebo_mean.toFixed(3) + ' / ' + cal.category_placebo_p95.toFixed(3), 'category-label placebo mean / p95', 'labels shuffled, caps kept'),
+        card(ho.rho_out_mean.toFixed(3), 'held-out rho, mean of ' + ho.splits + ' folds', 'in-sample ' + ho.rho_in_mean.toFixed(3) + ' \u00b7 TVL alone ' + ho.rho_tvl_mean.toFixed(3) + ' (held-out ' + ho.rho_out_min.toFixed(3) + '..' + ho.rho_out_max.toFixed(3) + ') \u00b7 the line matches TVL, the category prior does not')
       )
     );
   }
@@ -156,6 +163,7 @@
         el('td', { class: 'num', text: fmtUsd(r.i) }),
         el('td', null, el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.i / max) * 100)) + '%' }))),
         el('td', { class: 'factor', text: 'TVL x' + fmtMult(r.f.tv) + ' · cat x' + fmtMult(r.f.ca) + ' · 7d x' + fmtMult(r.f.gr) + ' · age x' + fmtMult(r.f.ag) }),
+        el('td', null, el('div', { class: 'name' }, el('b', { text: fmtEconomics(F.farmEconomics(asProtocol(r))) }), el('span', { class: 'cost', text: fmtEconomicsLong(F.farmEconomics(asProtocol(r))) }))),
         el('td', null, first ? el('div', { class: 'name' },
           el('span', { text: first.text.split(' Cost:')[0].slice(0, 64) + (first.text.split(' Cost:')[0].length > 64 ? '\u2026' : '') }),
           el('span', { class: 'cost', text: 'Cost: ' + first.cost + ' \u00b7 Time: ' + first.time })
@@ -165,14 +173,14 @@
     return el('section', { class: 'panel glance' },
       el('div', { class: 'glance-head' },
         el('h2', { text: 'The model and the farm plan, on the first twelve rows' }),
-        el('p', { class: 'cal-note', text: 'Each row: its implied value, the four brackets that make it, and the first farm step with its cost and time. Select a row for the whole plan.' })
+        el('p', { class: 'cal-note', text: 'Each row: its implied value, the four brackets that make it, its farm economics (capital, hold, gas and all-in outlay) and the first farm step with its cost and time. Select a row for the whole plan.' })
       ),
       el('div', { class: 'table-wrap' },
         el('table', null,
           el('thead', null, el('tr', null,
             el('th', { scope: 'col', text: '#' }), el('th', { scope: 'col', text: 'Protocol' }),
             el('th', { scope: 'col', text: 'Implied value' }), el('th', { scope: 'col', text: 'Share' }),
-            el('th', { scope: 'col', text: 'Brackets' }), el('th', { scope: 'col', text: 'First farm step' })
+            el('th', { scope: 'col', text: 'Brackets' }), el('th', { scope: 'col', text: 'Farm economics' }), el('th', { scope: 'col', text: 'First farm step' })
           )),
           tbody
         )
@@ -242,6 +250,7 @@
           el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.i / max) * 100)) + '%' })),
           el('span', { class: 'num', text: fmtUsd(r.i) })
         )),
+        el('td', { class: 'factor', text: fmtEconomics(F.farmEconomics(asProtocol(r))) }),
         el('td', null, el('span', { class: 'tag', text: 'no token' }))
       ));
     });
@@ -258,6 +267,7 @@
             el('th', { scope: 'col', text: 'TVL x' }),
             el('th', { scope: 'col', text: 'Cat x' }),
             sortHeader('implied', 'Implied value'),
+            el('th', { scope: 'col', text: 'Farm economics' }),
             el('th', { scope: 'col', text: 'Token' })
           )),
           tbody
@@ -326,10 +336,44 @@
         el('div', { class: 'cal' }, el('b', { text: cal.category_placebo_mean.toFixed(3) + ' / ' + cal.category_placebo_p95.toFixed(3) }), el('span', { text: 'category-label placebo mean / p95' }))
       ),
       el('div', null, el('h3', { text: 'Each bracket, on and off' }), terms),
+      holdoutPanel(),
       targetPanel(),
       ablationPanel(),
       breakdownPanel(),
       el('p', { class: 'cal-note', text: 'A negative delta is reported, not hidden: growth and age are stated priors, and the calibration says they move rank by less than the placebo spread. The detail view shows each row term by term.' })
+    );
+  }
+
+  // The held-out check: the calibration fit on one half, scored on the other, both ways.
+  function holdoutPanel() {
+    var ho = DATA.calibration.holdout;
+    if (!ho || !ho.folds || ho.folds.length === 0) return null;
+    return el('div', { class: 'study' },
+      el('h3', { text: 'Held-out check' }),
+      el('p', { class: 'cal-note', text: 'The calibration is fit on one half of the tokenised protocols and scored on the other, in both directions. In-sample scores the test half with the shipped constants, which saw it; held-out scores it with the half\u2019s own fit, which did not. The TVL line generalises; the category prior does not beat TVL alone on this snapshot, so its out-of-sample value is reported as low, not hidden.' }),
+      el('table', { class: 'cal-table' },
+        el('thead', null, el('tr', null,
+          el('th', { scope: 'col', text: 'Fold' }), el('th', { scope: 'col', text: 'Fit' }), el('th', { scope: 'col', text: 'Test' }),
+          el('th', { scope: 'col', text: 'In-sample' }), el('th', { scope: 'col', text: 'Held-out' }), el('th', { scope: 'col', text: 'TVL line' }), el('th', { scope: 'col', text: 'Category prior' }), el('th', { scope: 'col', text: 'TVL alone' })
+        )),
+        el('tbody', null,
+          ho.folds.map(function (f, i) {
+            return el('tr', null,
+              el('td', { text: String(i + 1) }), el('td', { class: 'num', text: String(f.fit) }), el('td', { class: 'num', text: String(f.test) }),
+              el('td', { class: 'num', text: f.rho_in.toFixed(4) }), el('td', { class: 'num', text: f.rho_out.toFixed(4) }),
+              el('td', { class: 'num ' + (f.rho_line >= f.rho_tvl ? 'pos' : 'neg'), text: f.rho_line.toFixed(4) }),
+              el('td', { class: 'num ' + (f.rho_prior >= f.rho_tvl ? 'pos' : 'neg'), text: f.rho_prior.toFixed(4) }),
+              el('td', { class: 'num', text: f.rho_tvl.toFixed(4) })
+            );
+          }),
+          el('tr', null,
+            el('td', { text: 'Mean' }), el('td', null), el('td', null),
+            el('td', { class: 'num', text: ho.rho_in_mean.toFixed(4) }), el('td', { class: 'num', text: ho.rho_out_mean.toFixed(4) }),
+            el('td', { class: 'num', text: ho.rho_line_mean.toFixed(4) }), el('td', { class: 'num', text: ho.rho_prior_mean.toFixed(4) }),
+            el('td', { class: 'num', text: ho.rho_tvl_mean.toFixed(4) })
+          )
+        )
+      )
     );
   }
 
@@ -455,6 +499,17 @@
         el('div', null, el('span', { text: 'symbol' }), el('b', { text: 'null' }))
       ),
       el('p', { class: 'sub', text: 'The snapshot records no token for this protocol. That is the record, not proof: it may still have a token its DefiLlama entry does not carry, so check its own docs before you farm it.' })
+    ));
+    var econ = F.farmEconomics(asProtocol(row));
+    dialog.appendChild(el('section', { class: 'detail-section' },
+      h3('Farm economics'),
+      el('div', { class: 'equation' },
+        el('div', null, el('span', { text: 'capital at work' }), el('b', { text: fmtFull(econ.capital_usd) })),
+        el('div', null, el('span', { text: 'hold, and the weekly actions in it' }), el('b', { text: econ.hold_days + ' days, ' + econ.actions + ' actions' })),
+        el('div', null, el('span', { text: 'gas: one-time, then weekly' }), el('b', { text: '$' + econ.setup_gas_usd + ' + $' + econ.weekly_gas_usd + ' x ' + econ.weeks + ' weeks = $' + econ.gas_usd })),
+        el('div', null, el('span', { text: 'all-in outlay, capital and gas' }), el('b', { text: fmtFull(econ.outlay_usd) })),
+        el('div', { class: 'total' }, el('span', { text: 'time: setup plus weekly' }), el('b', { text: Math.round(econ.time_minutes / 60) + 'h ' + (econ.time_minutes % 60) + 'm over ' + econ.hold_days + ' days' }))
+      )
     ));
     dialog.appendChild(el('section', { class: 'detail-section' },
       h3('Farm plan'),

@@ -234,6 +234,30 @@
     ];
   }
 
+  // A row's farm economics, from the same numbers its plan uses: the capital it asks for, the hold,
+  // the weekly actions, the gas (one-time plus weekly) and the all-in outlay.
+  function farmEconomics(p) {
+    var capital = capitalFor(p);
+    var hold = holdDaysFor(p.age_days);
+    var weeks = Math.ceil(hold / 7);
+    var setupGas = 3 + (capital >= 150 ? 8 : 4);
+    var weeklyGas = 2;
+    var gas = setupGas + weeklyGas * weeks;
+    return {
+      capital_usd: capital,
+      hold_days: hold,
+      weeks: weeks,
+      actions: weeks,
+      setup_gas_usd: setupGas,
+      weekly_gas_usd: weeklyGas,
+      gas_usd: gas,
+      outlay_usd: capital + gas,
+      setup_minutes: 55,
+      weekly_minutes: 10,
+      time_minutes: 55 + 10 * weeks
+    };
+  }
+
   // A step as one string within the gate's 20..600 characters.
   function stepText(step) {
     var s = step.text + ' Cost: ' + step.cost + '. Time: ' + step.time + '.';
@@ -264,6 +288,7 @@
     formulaLine: formulaLine,
     farmSteps: farmSteps,
     stepText: stepText,
+    farmEconomics: farmEconomics,
     capitalFor: capitalFor,
     holdDaysFor: holdDaysFor
   };

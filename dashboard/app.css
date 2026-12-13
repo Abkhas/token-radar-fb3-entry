@@ -66,6 +66,10 @@ button { cursor: pointer; }
 .stat span { color: var(--muted); font-size: 12px; }
 .stat.strong { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 .stat.strong span { color: #c9d4cc; }
+.stat.proof-card { gap: var(--s1); }
+.stat.proof-card b { font-size: 18px; }
+.stat.proof-card i { color: var(--muted); font-size: 11px; font-style: normal; line-height: 1.35; }
+.hero .claim.sub { font-size: 13px; margin-top: var(--s2); }
 
 .controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); padding: var(--s4) 0; border-top: 1px solid var(--line); }
 .field { display: grid; gap: var(--s1); }

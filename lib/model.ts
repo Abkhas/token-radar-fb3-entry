@@ -56,6 +56,21 @@ export const BREAKDOWN_RANKS = [12, 13, 14];
 /** How many rows the cover's glance block lists. */
 export const GLANCE_ROWS = 12;
 
+/** A row's farm economics: what its plan asks for, spends and takes. */
+export interface FarmEconomics {
+  capital_usd: number;
+  hold_days: number;
+  weeks: number;
+  actions: number;
+  setup_gas_usd: number;
+  weekly_gas_usd: number;
+  gas_usd: number;
+  outlay_usd: number;
+  setup_minutes: number;
+  weekly_minutes: number;
+  time_minutes: number;
+}
+
 /** A row's brackets, as dashboard/formula.js computes them. */
 export interface Factors {
   tvl: number;
@@ -83,6 +98,7 @@ export interface BoardRow {
   implied_value_usd: number;
   model: Factors;
   farm_steps: string[];
+  farm_economics: FarmEconomics;
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value, not a model's. */
@@ -104,6 +120,34 @@ export interface TermCheck {
   with_it: number;
 }
 
+/** One held-out fold: the calibration fit on `fit` protocols, then scored on `test`. */
+export interface HoldoutFold {
+  fit: number;
+  test: number;
+  rho_in: number;
+  rho_out: number;
+  rho_line: number;
+  rho_prior: number;
+  rho_tvl: number;
+}
+
+/** The held-out check: fit the calibration on some protocols, score the others. */
+export interface Holdout {
+  folds: HoldoutFold[];
+  rho_in_mean: number;
+  rho_out_mean: number;
+  rho_line_mean: number;
+  rho_prior_mean: number;
+  rho_tvl_mean: number;
+  rho_out_min: number;
+  rho_out_max: number;
+  rho_tvl_min: number;
+  rho_tvl_max: number;
+  line_wins: number;
+  prior_wins: number;
+  splits: number;
+}
+
 /** The calibration's numbers, recomputed from the snapshot each run. */
 export interface Calibration {
   universe: number;
@@ -113,6 +157,7 @@ export interface Calibration {
   placebo_p95: number;
   category_placebo_mean: number;
   category_placebo_p95: number;
+  holdout: Holdout;
   terms: TermCheck[];
 }
 
@@ -266,6 +311,7 @@ export function buildBoard(snapshot: Snapshot): BoardRow[] {
       implied_value_usd: implied,
       model: factors,
       farm_steps: formula.farmSteps({ ...r.p, age_days: r.age }).map(formula.stepText),
+      farm_economics: formula.farmEconomics({ ...r.p, age_days: r.age }),
     };
   });
 }
@@ -306,6 +352,9 @@ export function spearman(a: number[], b: number[]): number {
   return num / Math.sqrt(da * db);
 }
 
+/** The seeds of the held-out check's splits: fixed, so every run draws the same ones. */
+const SEEDS = [20261115, 20261114, 7, 11, 23];
+
 /** The seeded shuffle: a 32-bit LCG so the placebo is the same on every run. */
 function seeded(seed: number): () => number {
   let s = seed >>> 0;
@@ -327,6 +376,98 @@ function shuffle<T>(list: T[], random: () => number): T[] {
 /** The 95th percentile of a sorted list. */
 function percentile(sorted: number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))]!;
+}
+
+/**
+ * The calibration refitted on a set of tokenised protocols: the TVL line and the category priors,
+ * by the same fit tools/calibrate.mjs checks the frozen constants with. The held-out check uses it
+ * to score protocols it never saw.
+ */
+function fitCalibration(universe: SnapshotProtocol[]): { at: (tvl: number) => number; prior: (category: string | null) => number } {
+  const ratio = (p: SnapshotProtocol) => Math.log((p.mcap_usd as number) / p.tvl_usd);
+  const sorted = universe.map(ratio).sort((a, b) => a - b);
+  const globalMed = sorted[Math.floor(sorted.length / 2)]!;
+  const K = 5;
+  const byCategory = new Map<string, number[]>();
+  for (const p of universe) {
+    const key = p.category ?? '';
+    if (!byCategory.has(key)) byCategory.set(key, []);
+    (byCategory.get(key) as number[]).push(ratio(p));
+  }
+  const xs = universe.map((p) => Math.log10(p.tvl_usd));
+  const ys = universe.map((p) => Math.log10((p.mcap_usd as number) / p.tvl_usd));
+  const mx = xs.reduce((s, x) => s + x, 0) / xs.length;
+  const my = ys.reduce((s, y) => s + y, 0) / ys.length;
+  const slope = xs.reduce((s, x, i) => s + (x - mx) * (ys[i]! - my), 0) / xs.reduce((s, x) => s + (x - mx) ** 2, 0);
+  const intercept = my - slope * mx;
+  return {
+    at: (tvl) => Math.pow(10, intercept + slope * Math.log10(tvl)),
+    prior: (category) => {
+      const list = byCategory.get(category ?? '') ?? [];
+      if (list.length === 0) return Math.exp(globalMed);
+      const med = list.slice().sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
+      return Math.exp((list.length * med + K * globalMed) / (list.length + K));
+    },
+  };
+}
+
+/**
+ * The held-out check: the calibration is fit on one half of the tokenised protocols and scored on
+ * the other, in both directions. `rho_in` scores the test half with the shipped constants (which
+ * saw it), `rho_out` with the half's own fit (which did not), then `rho_line` (the TVL line only),
+ * `rho_prior` (the category prior only) and `rho_tvl` (TVL alone). A held-out rho close to the
+ * in-sample one is the calibration generalising, not memorising.
+ */
+export function heldOut(snapshot: Snapshot): Holdout {
+  const universe = snapshot.protocols
+    .filter((p) => p.mcap_usd !== null && p.mcap_usd > 0)
+    .map((p) => ({ ...p, age_days: ageDays(snapshot.as_of, p.listed_at) }));
+  // One split is noisy at 128 protocols, so the check repeats over several seeds and reports every fold.
+  const folds: HoldoutFold[] = SEEDS.flatMap((seed) => {
+    const order = shuffle(universe.map((_, i) => i), seeded(seed));
+    const half = Math.floor(order.length / 2);
+    const halves = [order.slice(0, half), order.slice(half)];
+    return halves.map((_, k) => {
+    const fitIdx = halves[k]!;
+    const testIdx = halves[1 - k]!;
+    const fit = fitCalibration(fitIdx.map((i) => universe[i]!));
+    const test = testIdx.map((i) => universe[i]!);
+    const mcap = test.map((p) => p.mcap_usd as number);
+    const brackets = (p: SnapshotProtocol) => formula.growthMultiple(p.change_7d) * formula.ageMultiple(p.age_days);
+    const full = test.map((p) => Math.max(1, Math.round(p.tvl_usd * fit.at(p.tvl_usd) * fit.prior(p.category) * brackets(p))));
+    const line = test.map((p) => Math.max(1, Math.round(p.tvl_usd * fit.at(p.tvl_usd) * brackets(p))));
+    const prior = test.map((p) => Math.max(1, Math.round(p.tvl_usd * fit.prior(p.category) * brackets(p))));
+    const inside = test.map((p) => formula.impliedValue(p, { target: false }).implied);
+    return {
+      fit: fitIdx.length,
+      test: testIdx.length,
+      rho_in: round4(spearman(inside, mcap)),
+      rho_out: round4(spearman(full, mcap)),
+      rho_line: round4(spearman(line, mcap)),
+      rho_prior: round4(spearman(prior, mcap)),
+      rho_tvl: round4(spearman(test.map((p) => p.tvl_usd), mcap)),
+      };
+    });
+  });
+  const mean = (pick: (f: HoldoutFold) => number) => round4(folds.reduce((s, f) => s + pick(f), 0) / folds.length);
+  const span = (pick: (f: HoldoutFold) => number) => [round4(Math.min(...folds.map(pick))), round4(Math.max(...folds.map(pick)))] as const;
+  const [outMin, outMax] = span((f) => f.rho_out);
+  const [tvlMin, tvlMax] = span((f) => f.rho_tvl);
+  return {
+    folds,
+    rho_in_mean: mean((f) => f.rho_in),
+    rho_out_mean: mean((f) => f.rho_out),
+    rho_line_mean: mean((f) => f.rho_line),
+    rho_prior_mean: mean((f) => f.rho_prior),
+    rho_tvl_mean: mean((f) => f.rho_tvl),
+    rho_out_min: outMin,
+    rho_out_max: outMax,
+    rho_tvl_min: tvlMin,
+    rho_tvl_max: tvlMax,
+    line_wins: folds.filter((f) => f.rho_line > f.rho_tvl).length,
+    prior_wins: folds.filter((f) => f.rho_prior > f.rho_tvl).length,
+    splits: folds.length,
+  };
 }
 
 /**
@@ -371,6 +512,7 @@ export function calibration(snapshot: Snapshot): Calibration {
     placebo_p95: round4(percentile(capPlacebo, 0.95)),
     category_placebo_mean: round4(labelPlacebo.reduce((s, x) => s + x, 0) / labelPlacebo.length),
     category_placebo_p95: round4(percentile(labelPlacebo, 0.95)),
+    holdout: heldOut(snapshot),
     terms: [
       term('tvl', 'TVL bracket'),
       term('category', 'Category prior'),
@@ -585,7 +727,8 @@ export function dataScript(radar: RadarData): string {
     g: r.change_7d,
     a: r.age_days,
     i: r.implied_value_usd,
-    f: { tv: round4(r.model.tvl), ca: round4(r.model.category), gr: round4(r.model.growth), ag: round4(r.model.age), ta: round4(r.model.target) }
+    f: { tv: round4(r.model.tvl), ca: round4(r.model.category), gr: round4(r.model.growth), ag: round4(r.model.age), ta: round4(r.model.target) },
+    fe: { cap: r.farm_economics.capital_usd, hold: r.farm_economics.hold_days, wk: r.farm_economics.weeks, gas: r.farm_economics.gas_usd, out: r.farm_economics.outlay_usd }
   }));
   const data = {
     as_of: radar.as_of,
