@@ -114,6 +114,15 @@ t('the held-out check is deterministic', JSON.stringify(ho) === JSON.stringify(b
 const econ = board.map((r) => r.farm_economics);
 t('every row carries its farm economics', econ.length === board.length && econ.every((e) => e.capital_usd > 0 && e.hold_days > 0 && e.weeks === Math.ceil(e.hold_days / 7) && e.gas_usd === e.setup_gas_usd + e.weekly_gas_usd * e.weeks && e.outlay_usd === e.capital_usd + e.gas_usd), 'capital, hold, weeks, gas and outlay all add up');
 t('the economics is the one the plan states', board.every((r) => r.farm_economics.capital_usd === formula.capitalFor({ tvl_usd: r.tvl_usd }) && r.farm_economics.hold_days === formula.holdDaysFor(r.age_days)), 'the same capital and hold the steps use');
+const r2 = (x) => Math.round(x * 100) / 100;
+t('every row carries a farm verdict that its own numbers add up to', board.every((r) => {
+  const v = r.farm_verdict;
+  const claim = r2(r.farm_economics.capital_usd * r.implied_value_usd / r.tvl_usd);
+  const hours = r2(r.farm_economics.time_minutes / 60);
+  return v.gas_usd === r.farm_economics.gas_usd && v.claim_usd === claim && v.net_usd === r2(claim - v.gas_usd) && v.hours === hours && v.net_per_hour === r2(v.net_usd / hours) && v.ratio === r2(claim / v.gas_usd) && v.tier === (v.ratio >= 1 ? 'worth' : v.ratio >= 0.5 ? 'thin' : 'skip');
+}), 'claim, net, hours, net per hour, ratio and tier all recomputed');
+t('the farm verdict names all three tiers where the row earns them', ['worth', 'thin', 'skip'].every((tier) => board.some((r) => r.farm_verdict.tier === tier)), board.filter((r) => r.farm_verdict.tier === 'worth').length + ' worth, ' + board.filter((r) => r.farm_verdict.tier === 'thin').length + ' thin, ' + board.filter((r) => r.farm_verdict.tier === 'skip').length + ' skip');
+t('the breakdown rows carry their board row\u2019s farm economics and verdict', radar.breakdown.every((b) => { const r = board.find((x) => x.rank === b.rank); return JSON.stringify(b.farm_economics) === JSON.stringify(r.farm_economics) && JSON.stringify(b.farm_verdict) === JSON.stringify(r.farm_verdict); }), 'rows ' + BREAKDOWN_RANKS.join(', '));
 
 // ---- the refusals
 const tieBoard = buildRadar(parseSnapshot(JSON.stringify({

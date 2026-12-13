@@ -258,6 +258,30 @@
     };
   }
 
+  // The farm verdict: the model's own claim for a position against what the plan costs. The claim
+  // assumes the token pays a depositor the same multiple of TVL the board gives the protocol, so
+  // claim = capital x implied / TVL; it is a claim, not a promise. Gas is the only cost, because the
+  // capital stays in the position. Tiers: worth at 1x gas, thin from 0.5x, skip below.
+  function round2(x) { return Math.round(x * 100) / 100; }
+
+  function farmVerdict(p) {
+    var econ = farmEconomics(p);
+    var claim = p.tvl_usd > 0 ? econ.capital_usd * impliedValue(p).implied / p.tvl_usd : 0;
+    var shown = round2(claim);
+    var net = round2(shown - econ.gas_usd);
+    var hours = round2(econ.time_minutes / 60);
+    var ratio = round2(econ.gas_usd > 0 ? claim / econ.gas_usd : 0);
+    return {
+      claim_usd: shown,
+      gas_usd: econ.gas_usd,
+      net_usd: net,
+      hours: hours,
+      net_per_hour: hours > 0 ? round2(net / hours) : 0,
+      ratio: ratio,
+      tier: ratio >= 1 ? 'worth' : ratio >= 0.5 ? 'thin' : 'skip'
+    };
+  }
+
   // A step as one string within the gate's 20..600 characters.
   function stepText(step) {
     var s = step.text + ' Cost: ' + step.cost + '. Time: ' + step.time + '.';
@@ -289,6 +313,7 @@
     farmSteps: farmSteps,
     stepText: stepText,
     farmEconomics: farmEconomics,
+    farmVerdict: farmVerdict,
     capitalFor: capitalFor,
     holdDaysFor: holdDaysFor
   };

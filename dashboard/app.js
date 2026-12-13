@@ -32,6 +32,8 @@
   function fmtMult(n) { return n.toFixed(3); }
   function fmtEconomics(e) { return '$' + e.capital_usd + ' \u00b7 ' + e.hold_days + 'd \u00b7 ~$' + e.gas_usd + ' gas'; }
   function fmtEconomicsLong(e) { return e.actions + ' weekly actions \u00b7 $' + e.outlay_usd + ' all-in'; }
+  function fmtSigned(n) { return (n < 0 ? '\u2212' : '+') + '$' + Math.abs(n).toFixed(2); }
+  function verdictLabel(tier) { return tier === 'worth' ? 'worth the gas' : tier === 'thin' ? 'thin' : 'skip'; }
   function chainsOf(p) { return p.ch && p.ch.length ? p.ch : []; }
   function chainText(p) { return chainsOf(p).length ? chainsOf(p).slice(0, 2).join(', ') : 'an unnamed chain'; }
   function categoryOf(p) { return p.c ? p.c : 'Other'; }
@@ -426,13 +428,13 @@
     );
   }
 
-  // The board's rows 12-14, term by term: a reader can check the ranking by hand.
+  // The board's rows 12-14, term by term, with each row's farm economics and verdict.
   function breakdownPanel() {
     var list = DATA.breakdown;
     if (!list || list.length === 0) return null;
-    return el('div', { class: 'study' },
+    return el('div', { class: 'study', id: 'breakdown' },
       el('h3', { text: 'Board rows ' + list.map(function (b) { return b.rank; }).join(', ') + ', term by term' }),
-      el('p', { class: 'cal-note', text: 'Each bracket\u2019s multiple, and the row\u2019s value with that one bracket turned off. No single bracket makes a row: the product of all of them does.' }),
+      el('p', { class: 'cal-note', text: 'Each bracket\u2019s multiple, and the row\u2019s value with that one bracket turned off. No single bracket makes a row: the product of all of them does. Below each row, its farm verdict: the claim is the capital times the implied value over TVL (what a position is worth if the token pays the model\u2019s own multiple), net is that claim minus gas, and a row is worth the gas at 1x or more, thin from 0.5x, skip below.' }),
       list.map(function (b) {
         return el('div', { class: 'breakdown' },
           el('div', { class: 'breakdown-head' },
@@ -444,9 +446,19 @@
               el('span', { text: t.label }),
               el('b', { text: 'x' + fmtMult(t.factor) + '  without it: ' + fmtUsd(t.without) + ' (' + (t.ratio >= 1 ? t.ratio.toFixed(2) + 'x higher' : (1 / t.ratio).toFixed(2) + 'x lower') + ')' })
             );
-          }))
+          })),
+          verdictBlock(b.farm_verdict, b.farm_economics)
         );
       })
+    );
+  }
+
+  // A row's farm verdict: the tier, the claim against the gas, the net and the net per hour.
+  function verdictBlock(v, e) {
+    return el('div', { class: 'verdict tier-' + v.tier },
+      el('b', { text: 'Farm: ' + verdictLabel(v.tier) + ' (' + v.ratio.toFixed(2) + 'x gas)' }),
+      el('span', { text: 'claim $' + v.claim_usd.toFixed(2) + ' on ' + fmtFull(e.capital_usd) + ' \u00b7 gas $' + v.gas_usd.toFixed(2) + ' \u00b7 net ' + fmtSigned(v.net_usd) + ' \u00b7 ' + fmtSigned(v.net_per_hour) + '/hour' }),
+      el('span', { class: 'sub', text: e.hold_days + ' days, ' + e.actions + ' weekly actions, ' + v.hours.toFixed(2) + 'h in all' })
     );
   }
 
@@ -508,8 +520,9 @@
         el('div', null, el('span', { text: 'hold, and the weekly actions in it' }), el('b', { text: econ.hold_days + ' days, ' + econ.actions + ' actions' })),
         el('div', null, el('span', { text: 'gas: one-time, then weekly' }), el('b', { text: '$' + econ.setup_gas_usd + ' + $' + econ.weekly_gas_usd + ' x ' + econ.weeks + ' weeks = $' + econ.gas_usd })),
         el('div', null, el('span', { text: 'all-in outlay, capital and gas' }), el('b', { text: fmtFull(econ.outlay_usd) })),
-        el('div', { class: 'total' }, el('span', { text: 'time: setup plus weekly' }), el('b', { text: Math.round(econ.time_minutes / 60) + 'h ' + (econ.time_minutes % 60) + 'm over ' + econ.hold_days + ' days' }))
-      )
+        el('div', { class: 'total' }, el('span', { text: 'time: setup plus weekly' }), el('b', { text: Math.floor(econ.time_minutes / 60) + 'h ' + String(econ.time_minutes % 60).padStart(2, '0') + 'm over ' + econ.hold_days + ' days' }))
+      ),
+      verdictBlock(F.farmVerdict(asProtocol(row)), econ)
     ));
     dialog.appendChild(el('section', { class: 'detail-section' },
       h3('Farm plan'),

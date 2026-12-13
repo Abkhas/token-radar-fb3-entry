@@ -71,6 +71,17 @@ export interface FarmEconomics {
   time_minutes: number;
 }
 
+/** A row's farm verdict: the model's claim for a position against the plan's gas, net and per hour. */
+export interface FarmVerdict {
+  claim_usd: number;
+  gas_usd: number;
+  net_usd: number;
+  hours: number;
+  net_per_hour: number;
+  ratio: number;
+  tier: 'worth' | 'thin' | 'skip';
+}
+
 /** A row's brackets, as dashboard/formula.js computes them. */
 export interface Factors {
   tvl: number;
@@ -99,6 +110,7 @@ export interface BoardRow {
   model: Factors;
   farm_steps: string[];
   farm_economics: FarmEconomics;
+  farm_verdict: FarmVerdict;
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value, not a model's. */
@@ -194,7 +206,7 @@ export interface RowTerm {
   ratio: number;
 }
 
-/** One board row broken out term by term. */
+/** One board row broken out term by term, with the farm plan's economics and verdict. */
 export interface RowBreakdown {
   rank: number;
   slug: string;
@@ -202,6 +214,8 @@ export interface RowBreakdown {
   tvl_usd: number;
   implied_value_usd: number;
   terms: RowTerm[];
+  farm_economics: FarmEconomics;
+  farm_verdict: FarmVerdict;
 }
 
 /** Everything the dashboard renders, from the snapshot. */
@@ -312,6 +326,7 @@ export function buildBoard(snapshot: Snapshot): BoardRow[] {
       model: factors,
       farm_steps: formula.farmSteps({ ...r.p, age_days: r.age }).map(formula.stepText),
       farm_economics: formula.farmEconomics({ ...r.p, age_days: r.age }),
+      farm_verdict: formula.farmVerdict({ ...r.p, age_days: r.age }),
     };
   });
 }
@@ -609,6 +624,8 @@ export function breakdown(snapshot: Snapshot, board: BoardRow[]): RowBreakdown[]
           const without = formula.impliedValue(p, { [id]: false }).implied;
           return { id: id as string, label, factor: full.factors[id], without, ratio: round4(without / full.implied) };
         }),
+        farm_economics: formula.farmEconomics(p),
+        farm_verdict: formula.farmVerdict(p),
       };
     });
 }

@@ -69,6 +69,9 @@ position sized by TVL, a fork check (the protocol may run several deployments), 
 (no token on record is not no token), weekly activity, a hold that is longer for younger protocols,
 a claim check, and a farm log. Every step states its cost and its time. The row's farm economics
 (capital, hold, weekly actions, gas and all-in outlay) comes from the same numbers the steps use.
+Each row also carries a farm verdict: the model's claim for the position (capital times implied value
+over TVL) against the gas, its net and its net per hour, with a tier (worth the gas at 1x, thin from
+0.5x, skip below). It is a claim, not a promise.
 
 ## The page
 
