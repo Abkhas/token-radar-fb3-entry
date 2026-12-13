@@ -138,6 +138,48 @@
     );
   }
 
+  // The cover's glance block: the model and the farm plan in the open, on the first twelve rows.
+  function glance() {
+    var rows = DATA.rows.slice(0, 12);
+    var max = rows[0] ? rows[0].i : 1;
+    var tbody = el('tbody');
+    rows.forEach(function (r) {
+      var steps = F.farmSteps(asProtocol(r));
+      var first = steps[1] || steps[0];
+      tbody.appendChild(el('tr', {
+        tabindex: '0',
+        onclick: function () { selectRow(r.s); },
+        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRow(r.s); } }
+      },
+        el('td', { class: 'num', text: String(r.r) }),
+        el('td', null, el('div', { class: 'name' }, el('b', { text: r.n }), el('span', { class: 'sub', text: categoryOf(r) + ' · ' + fmtAge(r.a) + ' no token' }))),
+        el('td', { class: 'num', text: fmtUsd(r.i) }),
+        el('td', null, el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.i / max) * 100)) + '%' }))),
+        el('td', { class: 'factor', text: 'TVL x' + fmtMult(r.f.tv) + ' · cat x' + fmtMult(r.f.ca) + ' · 7d x' + fmtMult(r.f.gr) + ' · age x' + fmtMult(r.f.ag) }),
+        el('td', null, first ? el('div', { class: 'name' },
+          el('span', { text: first.text.split(' Cost:')[0].slice(0, 64) + (first.text.split(' Cost:')[0].length > 64 ? '\u2026' : '') }),
+          el('span', { class: 'cost', text: 'Cost: ' + first.cost + ' \u00b7 Time: ' + first.time })
+        ) : null)
+      ));
+    });
+    return el('section', { class: 'panel glance' },
+      el('div', { class: 'glance-head' },
+        el('h2', { text: 'The model and the farm plan, on the first twelve rows' }),
+        el('p', { class: 'cal-note', text: 'Each row: its implied value, the four brackets that make it, and the first farm step with its cost and time. Select a row for the whole plan.' })
+      ),
+      el('div', { class: 'table-wrap' },
+        el('table', null,
+          el('thead', null, el('tr', null,
+            el('th', { scope: 'col', text: '#' }), el('th', { scope: 'col', text: 'Protocol' }),
+            el('th', { scope: 'col', text: 'Implied value' }), el('th', { scope: 'col', text: 'Share' }),
+            el('th', { scope: 'col', text: 'Brackets' }), el('th', { scope: 'col', text: 'First farm step' })
+          )),
+          tbody
+        )
+      )
+    );
+  }
+
   function controls() {
     var categories = Array.from(new Set(DATA.rows.map(categoryOf))).sort();
     var search = el('input', { type: 'search', id: 'q', placeholder: 'Search name, category or chain', value: state.q, 'aria-label': 'Search the board' });
@@ -284,8 +326,83 @@
         el('div', { class: 'cal' }, el('b', { text: cal.category_placebo_mean.toFixed(3) + ' / ' + cal.category_placebo_p95.toFixed(3) }), el('span', { text: 'category-label placebo mean / p95' }))
       ),
       el('div', null, el('h3', { text: 'Each bracket, on and off' }), terms),
-      el('p', { class: 'cal-note', text: 'The target bracket fires only for ' + DATA.target + ': ' + (DATA.target_present ? 'it is in this snapshot.' : 'that slug is not in this snapshot, so every row carries 1.000 and the term changes nothing here (tools/selftest.mjs proves it fires on a synthetic row).') }),
+      targetPanel(),
+      ablationPanel(),
+      breakdownPanel(),
       el('p', { class: 'cal-note', text: 'A negative delta is reported, not hidden: growth and age are stated priors, and the calibration says they move rank by less than the placebo spread. The detail view shows each row term by term.' })
+    );
+  }
+
+  // The target bracket, studied honestly: what x1.35 does when it fires, and what it changes.
+  function targetPanel() {
+    var t = DATA.target_study;
+    if (!t) return null;
+    return el('div', { class: 'study' },
+      el('h3', { text: 'The target bracket: ' + t.slug + ' at x' + t.weight.toFixed(2) }),
+      el('p', { class: 'cal-note', text: t.present
+        ? t.slug + ' is in this snapshot, so its row carries the bracket.'
+        : t.slug + ' is not in this snapshot, so no row carries it here: every row gets 1.000. The numbers below show what the bracket does when it fires, so its cost is in the open.' }),
+      el('div', { class: 'equation' },
+        el('div', null, el('span', { text: 'rows whose rank changes when it fires on each row in turn' }), el('b', { text: t.rows_moved + ' of ' + t.board_rows })),
+        el('div', null, el('span', { text: 'best rank move' }), el('b', { text: '+' + t.best_move + ' (' + t.example.slug + ': ' + t.example.rank + ' \u2192 ' + t.example.with_it + ')' })),
+        el('div', null, el('span', { text: 'row 1 / row 12' }), el('b', { text: t.row1.rank + ' \u2192 ' + t.row1.with_it + ' / ' + t.row12.rank + ' \u2192 ' + t.row12.with_it })),
+        el('div', null, el('span', { text: 'rank correlation without it, and the delta when one tokenised protocol carries it (mean / min / max)' }),
+          el('b', { text: t.rho_without.toFixed(3) + ' / ' + t.rho_mean_delta.toFixed(4) + ' / ' + t.rho_min_delta.toFixed(4) + ' / ' + t.rho_max_delta.toFixed(4) }))
+      ),
+      el('p', { class: 'cal-note', text: 'It reorders the board because x' + t.weight.toFixed(2) + ' is larger than the gap between most neighbours, but it adds almost nothing to the rank correlation: it is one stated request, a reader pointing at a protocol, not a fitted edge.' })
+    );
+  }
+
+  // The coefficient ablation: each stated weight swept, the best value named, no tuning hidden.
+  function ablationPanel() {
+    var list = DATA.ablation;
+    if (!list || list.length === 0) return null;
+    var table = el('table', { class: 'cal-table' },
+      el('thead', null, el('tr', null,
+        el('th', { scope: 'col', text: 'Weight' }), el('th', { scope: 'col', text: 'Value' }),
+        el('th', { scope: 'col', text: 'rho' }), el('th', { scope: 'col', text: 'Shipped?' })
+      )),
+      el('tbody', null, list.reduce(function (acc, a) {
+        var best = a.values.reduce(function (m, v) { return v.rho > m.rho ? v : m; }, a.values[0]);
+        a.values.forEach(function (v) {
+          acc.push(el('tr', null,
+            el('td', { text: a.label }),
+            el('td', { class: 'num', text: String(v.value) }),
+            el('td', { class: 'num ' + (v.rho === best.rho ? 'pos' : ''), text: v.rho.toFixed(4) }),
+            el('td', { class: 'sub', text: v.rho === best.rho ? 'best here' : '' })
+          ));
+        });
+        return acc;
+      }, []))
+    );
+    return el('div', { class: 'study' },
+      el('h3', { text: 'Coefficient ablation' }),
+      el('p', { class: 'cal-note', text: 'Each stated weight swept against the same rank correlation. The shipped value is one of the swept values; where another value scores higher, it is printed and not adopted.' }),
+      table
+    );
+  }
+
+  // The board's rows 12-14, term by term: a reader can check the ranking by hand.
+  function breakdownPanel() {
+    var list = DATA.breakdown;
+    if (!list || list.length === 0) return null;
+    return el('div', { class: 'study' },
+      el('h3', { text: 'Board rows ' + list.map(function (b) { return b.rank; }).join(', ') + ', term by term' }),
+      el('p', { class: 'cal-note', text: 'Each bracket\u2019s multiple, and the row\u2019s value with that one bracket turned off. No single bracket makes a row: the product of all of them does.' }),
+      list.map(function (b) {
+        return el('div', { class: 'breakdown' },
+          el('div', { class: 'breakdown-head' },
+            el('b', { text: '#' + b.rank + ' ' + b.name }),
+            el('span', { class: 'sub', text: 'TVL ' + fmtUsd(b.tvl_usd) + ' \u2192 implied ' + fmtUsd(b.implied_value_usd) })
+          ),
+          el('div', { class: 'equation' }, b.terms.map(function (t) {
+            return el('div', null,
+              el('span', { text: t.label }),
+              el('b', { text: 'x' + fmtMult(t.factor) + '  without it: ' + fmtUsd(t.without) + ' (' + (t.ratio >= 1 ? t.ratio.toFixed(2) + 'x higher' : (1 / t.ratio).toFixed(2) + 'x lower') + ')' })
+            );
+          }))
+        );
+      })
     );
   }
 
@@ -341,8 +458,10 @@
     ));
     dialog.appendChild(el('section', { class: 'detail-section' },
       h3('Farm plan'),
+      el('p', { class: 'sub', text: 'Derived from this row\u2019s own record: ' + steps.length + ' steps, each with a cost and a time. The fork check and the ghost-token check are the two proof steps.' }),
       el('ol', { class: 'steps' }, steps.map(function (s) {
-        return el('li', null, el('b', { text: s.text }), el('span', { class: 'cost', text: 'Cost: ' + s.cost + '. Time: ' + s.time + '.' }));
+        var proof = s.text.indexOf('Fork check:') === 0 || s.text.indexOf('Ghost-token check:') === 0;
+        return el('li', { class: proof ? 'proof' : null }, el('b', { text: s.text }), el('span', { class: 'cost', text: 'Cost: ' + s.cost + '. Time: ' + s.time + '.' }));
       }))
     ));
     if (typeof dialog.showModal === 'function') {
@@ -362,6 +481,7 @@
     shell.appendChild(header());
     shell.appendChild(hero());
     shell.appendChild(controls());
+    if (state.tab === 'board') shell.appendChild(glance());
     shell.appendChild(state.tab === 'board' ? boardTable() : liveTable());
     if (state.tab === 'board') shell.appendChild(modelPanel());
     shell.appendChild(el('p', { class: 'sub', text: 'Implied value is the entry\u2019s own model, not a price and not a promise: it ranks pre-token protocols by what a token would be worth if the protocol\u2019s record stayed as it is. Source: ' + DATA.source + '.' }));

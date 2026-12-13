@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import formula from '../dashboard/formula.js';
-import { ageDays, calibration, parseSnapshot, spearman } from '../lib/model.ts';
+import { ablation, ageDays, breakdown, buildRadar, calibration, parseSnapshot, spearman, targetStudy } from '../lib/model.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const snapshot = parseSnapshot(readFileSync(join(root, 'token-radar-01-kit', 'input', 'snapshot.json'), 'utf8'));
@@ -81,6 +81,26 @@ for (const [label, value] of table) process.stdout.write(`  ${value.toFixed(4)} 
 const cal = calibration(snapshot);
 process.stdout.write(`\nplacebos (400 seeded draws):\n  shuffled market caps: mean ${cal.placebo_mean.toFixed(4)}, p95 ${cal.placebo_p95.toFixed(4)}\n  shuffled category labels: mean ${cal.category_placebo_mean.toFixed(4)}, p95 ${cal.category_placebo_p95.toFixed(4)}\n\neach bracket, on and off:\n`);
 for (const term of cal.terms) process.stdout.write(`  ${term.label}: without ${term.without.toFixed(4)}, with ${term.with_it.toFixed(4)}, delta ${(term.with_it - term.without >= 0 ? '+' : '')}${(term.with_it - term.without).toFixed(4)}\n`);
+
+// ---- the target bracket, the coefficient ablation and rows 12-14
+const { board } = buildRadar(snapshot);
+const t = targetStudy(snapshot, board);
+process.stdout.write(`\nthe target bracket (${t.slug} at x${t.weight}${t.present ? ', in the snapshot' : ', not in this snapshot'}):\n`);
+process.stdout.write(`  on the board: ${t.rows_moved} of ${t.board_rows} rows change rank, best move +${t.best_move} (${t.example.slug} ${t.example.rank} -> ${t.example.with_it})\n`);
+process.stdout.write(`  row 1 ${t.row1.rank} -> ${t.row1.with_it}, row 12 ${t.row12.rank} -> ${t.row12.with_it}\n`);
+process.stdout.write(`  on the tokenised universe: rho without ${t.rho_without.toFixed(4)}, delta when one protocol carries it: mean ${t.rho_mean_delta.toFixed(4)}, min ${t.rho_min_delta.toFixed(4)}, max ${t.rho_max_delta.toFixed(4)}\n`);
+
+process.stdout.write('\nthe coefficient ablation (each stated weight swept):\n');
+for (const a of ablation(snapshot)) {
+  const best = a.values.reduce((m, v) => (v.rho > m.rho ? v : m), a.values[0]);
+  process.stdout.write(`  ${a.label}: ${a.values.map((v) => `${v.value} -> ${v.rho.toFixed(4)}`).join(', ')} (best ${best.value} at ${best.rho.toFixed(4)})\n`);
+}
+
+process.stdout.write('\nboard rows 12-14, term by term (value without each bracket):\n');
+for (const b of breakdown(snapshot, board)) {
+  process.stdout.write(`  #${b.rank} ${b.slug}: implied ${b.implied_value_usd}\n`);
+  for (const term of b.terms) process.stdout.write(`    ${term.label}: x${term.factor.toFixed(6)}, without ${term.without} (x${term.ratio.toFixed(3)})\n`);
+}
 
 process.stdout.write(`calibrate: ${drifted === 0 ? 'every frozen constant matches its refit' : `${drifted} constant(s) have drifted`}\n`);
 process.exit(drifted ? 1 : 0);

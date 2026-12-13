@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import formula from '../dashboard/formula.js';
-import { boardIssue, buildRadar, dataScript, parseSnapshot } from '../lib/model.ts';
+import { boardIssue, BREAKDOWN_RANKS, buildRadar, dataScript, GLANCE_ROWS, parseSnapshot } from '../lib/model.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const arg = (name, fallback) => {
@@ -93,6 +93,16 @@ t('the model beats TVL alone', cal.spearman > cal.tvl_only, `${cal.spearman} > $
 t('the model beats its shuffled placebo', cal.spearman > cal.placebo_p95, `${cal.spearman} > ${cal.placebo_p95}`);
 t('the placebo is centred near zero', Math.abs(cal.placebo_mean) < 0.05, cal.placebo_mean.toFixed(4));
 t('the calibration is deterministic', JSON.stringify(radar.calibration) === JSON.stringify(buildRadar(snapshot).radar.calibration), 'two runs, same numbers');
+
+// ---- the target study, the ablation and the breakdown
+const ts = radar.target_study;
+t('the target study names the target and its absence', ts.slug === 'plntky' && ts.present === false && ts.weight === formula.TARGET_WEIGHT, 'plntky, absent, x1.35');
+t('the target study counts the rows it reorders', ts.rows_moved > 0 && ts.rows_moved <= ts.board_rows && ts.best_move > 0, `${ts.rows_moved} of ${ts.board_rows}, best +${ts.best_move}`);
+t('the target study reports the universe delta honestly', ts.rho_mean_delta >= -0.05 && ts.rho_mean_delta <= 0.05 && ts.rho_min_delta <= ts.rho_mean_delta && ts.rho_mean_delta <= ts.rho_max_delta, `mean ${ts.rho_mean_delta}, [${ts.rho_min_delta}, ${ts.rho_max_delta}]`);
+t('the ablation sweeps the shipped weight and names its rho', radar.ablation.length === 2 && radar.ablation.every((a) => a.values.some((v) => v.value === formula.GROWTH_WEIGHT || v.value === formula.AGE_WEIGHT) && a.values.every((v) => v.rho >= -1 && v.rho <= 1)), 'growth and age');
+t('the breakdown carries rows 12-14 with every bracket', radar.breakdown.length === BREAKDOWN_RANKS.length && radar.breakdown.every((b) => BREAKDOWN_RANKS.includes(b.rank) && b.terms.length === 4 && b.terms.every((x) => x.factor > 0 && x.without > 0)), BREAKDOWN_RANKS.join(', '));
+t('each breakdown row multiplies back to its value', radar.breakdown.every((b) => { const p = board.find((r) => r.rank === b.rank); const product = b.terms.reduce((s, x) => s * x.factor, p.tvl_usd); return Math.round(product) === b.implied_value_usd; }), 'product of TVL and the brackets');
+t('the glance block has its rows', board.length >= GLANCE_ROWS, `${GLANCE_ROWS} of ${board.length}`);
 
 // ---- the refusals
 const tieBoard = buildRadar(parseSnapshot(JSON.stringify({

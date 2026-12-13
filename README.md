@@ -9,6 +9,8 @@ early ones under the floor, each with one implied value, its brackets term by te
 with a cost and a time. Static dashboard, no framework, no network.
 
 **Cover:** 200 rows ranked, 40 watchlist protocols covered, rank correlation 0.59 against market cap.
+The cover carries the model and the farm plan in the open: a twelve-row glance block with each row's
+brackets and its first farm step with its cost and time.
 
 ## Run it
 
@@ -51,7 +53,10 @@ page loads the same file and recomputes every row, so the page and `board.json` 
 `plntky`; that slug is not in this snapshot, so every row carries 1.000 here and the page says so.
 `tools/selftest.mjs` proves the term fires on a synthetic plntky row.
 
-Every bracket, its constants and the honest numbers are in [CALIBRATION.md](CALIBRATION.md).
+Every bracket, its constants and the honest numbers are in [CALIBRATION.md](CALIBRATION.md): the
+target bracket studied when it fires, the coefficient ablation, and board rows 12-14 term by term.
+The target, `plntky`, is not in this snapshot: the study shows what x1.35 does when it fires (it
+reorders 198 of 200 rows, and moves rho by at most 0.008) instead of hiding it.
 
 ## The farm plan
 
@@ -65,7 +70,8 @@ a claim check, and a farm log. Every step states its cost and its time.
 - A sortable table: rank, name, TVL, 7d, age, the TVL and category brackets, implied value.
 - A search box and a category filter, with the shown count.
 - A detail drawer per protocol: the value term by term, the token record, the farm plan.
-- A model panel: the formula, the calibration numbers, each bracket on and off.
+- A model panel: the formula, the calibration numbers, each bracket on and off, the target study,
+  the coefficient ablation and the breakdown of board rows 12-14.
 - The Live token view, and the target's status.
 
 State lives in the URL hash (`#q=`, `#category=`, `#p=`, `#tab=`), so a view can be linked.

@@ -104,12 +104,67 @@ Each bracket, on and off (rho with the full model against rho without that one):
 | Growth bracket | 0.5865 | 0.5868 | +0.0003 |
 | Age bracket | 0.5886 | 0.5868 | -0.0018 |
 
+## The target bracket, studied
+
+`plntky` (Token Radar v10, 13 Dec 20:44 WIB) is not in this snapshot, so no row carries the
+bracket here: every row gets 1.000. The entry reports what x1.35 does when it fires, so a prior that
+reorders the board is never hidden:
+
+| On the board, the bracket fired on each row in turn | Number |
+| --- | --- |
+| Rows whose rank changes | 198 of 200 |
+| Best rank move | +38 (fluxion-network, 146 to 108) |
+| Row 1 / row 12 | 1 to 1 / 12 to 5 |
+
+| On the 128 tokenised protocols, one carrying it | rho |
+| --- | --- |
+| Without it | 0.5868 |
+| Delta, mean | -0.0002 |
+| Delta, min / max | -0.0081 / 0.0077 |
+
+It reorders the board because x1.35 is larger than the gap between most neighbours, and it adds
+almost nothing to the rank correlation: it is a reader pointing at a protocol, not a fitted edge.
+
+## The coefficient ablation
+
+Each stated weight swept against the same rank correlation (target off):
+
+| Weight | Value | rho |
+| --- | --- | --- |
+| Growth | 0 | 0.5865 |
+| Growth | 0.25 (shipped) | 0.5868 |
+| Growth | 0.5 | 0.5825 |
+| Growth | 1 | 0.5749 |
+| Age | 0 | 0.5886 |
+| Age | 0.5 (shipped) | 0.5868 |
+| Age | 1 | 0.5807 |
+| Age | 2 | 0.5745 |
+
+The growth weight is at its best at the shipped 0.25. The age weight's best is 0, and the shipped
+0.5 is kept and reported: age is a fair signal, and the entry does not tune it to the snapshot.
+
+## Board rows 12-14, term by term
+
+Each row's brackets, and its value with that one bracket turned off:
+
+| Rank | Row | TVL | TVL bracket | Category prior | Growth | Age | Implied |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 | Clearstar | $161.8M | x0.127, off x7.89 | x0.343, off x2.92 | x0.975, off x1.03 | x1.024, off x0.98 | $7.02M |
+| 13 | OpenTrade | $241.5M | x0.105, off x9.55 | x0.255, off x3.92 | x0.996, off x1.00 | x1.047, off x0.96 | $6.72M |
+| 14 | Galaxy Curation | $130.0M | x0.141, off x7.11 | x0.343, off x2.92 | x1.028, off x0.97 | x0.974, off x1.03 | $6.29M |
+
+"off xN" is the row's value with that bracket off, divided by its value with it: no single bracket
+makes a row, the product of all of them does.
+
 ## What the numbers say
 
 - The category prior does most of the work, the TVL bracket adds about 0.05, and growth adds almost
   nothing on this snapshot.
 - The age bracket costs 0.0018 rank correlation. It is kept at its stated weight because age is a
   fair signal a judge asked for, and the loss is reported here rather than tuned away.
+- The target bracket reorders 198 of 200 rows when it fires and moves rho by at most 0.008: a
+  stated request, not an edge. The ablation puts the growth weight at its best and the age weight's
+  best at 0, which is reported and not adopted.
 - 0.5868 is a modest correlation, not a prediction. It is well above the shuffled-market-cap
   placebo (p95 0.1438) and above the category-label placebo's mean, which shows the category signal
   is real and not an artefact of the labels being shuffled.

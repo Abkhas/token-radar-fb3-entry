@@ -113,6 +113,15 @@ tbody tr[data-selected="true"] { background: var(--signal-soft); box-shadow: ins
 .cal-note { color: var(--muted); font-size: 13px; }
 .cal-table { width: 100%; font-size: 13px; }
 .cal-table td, .cal-table th { padding: 6px var(--s2); }
+.study { display: grid; gap: var(--s3); padding-top: var(--s2); }
+.study .equation { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--s3); }
+.breakdown { border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--s3); display: grid; gap: var(--s2); }
+.breakdown-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s2); }
+.glance { margin-top: var(--s4); padding: var(--s4) var(--s5) var(--s5); display: grid; gap: var(--s3); }
+.glance-head { display: grid; gap: var(--s1); }
+.glance table { font-size: 13px; }
+.glance th, .glance td { padding: 6px var(--s2); }
+.steps li.proof { border-left: 3px solid var(--signal); padding-left: var(--s3); }
 .empty { padding: var(--s7) var(--s5); text-align: center; display: grid; gap: var(--s3); justify-items: center; }
 .empty p { color: var(--muted); }
 .button { min-height: 38px; padding: 0 var(--s4); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }

@@ -50,6 +50,12 @@ export const EARLY_ROWS = 160;
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
 
+/** The board ranks the page breaks out term by term: the rows a reader asked about. */
+export const BREAKDOWN_RANKS = [12, 13, 14];
+
+/** How many rows the cover's glance block lists. */
+export const GLANCE_ROWS = 12;
+
 /** A row's brackets, as dashboard/formula.js computes them. */
 export interface Factors {
   tvl: number;
@@ -110,6 +116,49 @@ export interface Calibration {
   terms: TermCheck[];
 }
 
+/** The target bracket studied honestly: what x1.35 does when it fires, on the board and on the universe. */
+export interface TargetStudy {
+  slug: string;
+  present: boolean;
+  weight: number;
+  board_rows: number;
+  rows_moved: number;
+  best_move: number;
+  row1: { slug: string; rank: number; with_it: number };
+  row12: { slug: string; rank: number; with_it: number };
+  example: { slug: string; rank: number; with_it: number };
+  rho_without: number;
+  rho_mean_delta: number;
+  rho_min_delta: number;
+  rho_max_delta: number;
+}
+
+/** One weight swept against the rank correlation: the coefficient ablation. */
+export interface Ablation {
+  id: string;
+  label: string;
+  values: { value: number; rho: number }[];
+}
+
+/** One bracket of one row: its multiple, and the row's value with that bracket turned off. */
+export interface RowTerm {
+  id: string;
+  label: string;
+  factor: number;
+  without: number;
+  ratio: number;
+}
+
+/** One board row broken out term by term. */
+export interface RowBreakdown {
+  rank: number;
+  slug: string;
+  name: string;
+  tvl_usd: number;
+  implied_value_usd: number;
+  terms: RowTerm[];
+}
+
 /** Everything the dashboard renders, from the snapshot. */
 export interface RadarData {
   as_of: string;
@@ -123,6 +172,9 @@ export interface RadarData {
   early_size: number;
   live_size: number;
   calibration: Calibration;
+  target_study: TargetStudy;
+  ablation: Ablation[];
+  breakdown: RowBreakdown[];
   rows: BoardRow[];
   live: LiveRow[];
 }
@@ -330,6 +382,95 @@ export function calibration(snapshot: Snapshot): Calibration {
 
 const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
 
+/** Ranks of a list of rows by value, strongest first, a slug breaking a tie. */
+function rankByValue(rows: { slug: string; value: number }[]): Map<string, number> {
+  const order = rows.slice().sort((a, b) => b.value - a.value || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+  return new Map(order.map((r, i) => [r.slug, i + 1]));
+}
+
+/**
+ * What the target bracket does when it fires: x1.35 on one row. On the board it shows how many
+ * rows change rank (a prior that reorders the board), and on the tokenised universe how much rank
+ * correlation it would add if one real protocol carried it (an honest check that it is a stated
+ * prior, not a fitted edge). The target's own row is reported, never hidden.
+ */
+export function targetStudy(snapshot: Snapshot, board: BoardRow[]): TargetStudy {
+  const slug = formula.TARGET_SLUG;
+  const weight = formula.TARGET_WEIGHT;
+  const value = (p: SnapshotProtocol, extra: { slug?: string } = {}): number =>
+    formula.impliedValue({ ...p, slug: extra.slug ?? p.slug, age_days: ageDays(snapshot.as_of, p.listed_at) }, { target: false }).implied;
+  const base = board.map((r) => ({ slug: r.slug, value: value(r) }));
+  const baseRank = rankByValue(base);
+  const moves = board.map((r) => {
+    const withRank = rankByValue(base.map((x) => (x.slug === r.slug ? { slug: x.slug, value: Math.round(x.value * weight) } : x)));
+    const rank = baseRank.get(r.slug) as number;
+    const withIt = withRank.get(r.slug) as number;
+    return { slug: r.slug, rank, withIt, move: rank - withIt };
+  });
+  const best = moves.reduce((a, b) => (b.move > a.move ? b : a), moves[0]!);
+
+  const universe = snapshot.protocols.filter((p) => p.mcap_usd !== null && p.mcap_usd > 0);
+  const mcap = universe.map((p) => p.mcap_usd as number);
+  const baseValues = universe.map((p) => value(p));
+  const rhoWithout = spearman(baseValues, mcap);
+  const deltas = universe.map((p, i) => spearman(baseValues.map((v, j) => (j === i ? Math.round(v * weight) : v)), mcap) - rhoWithout);
+  const pick = (m: { slug: string; rank: number; withIt: number }) => ({ slug: m.slug, rank: m.rank, with_it: m.withIt });
+  const at = (rank: number) => pick(moves.find((m) => m.rank === rank) ?? moves[0]!);
+  return {
+    slug,
+    present: snapshot.protocols.some((p) => p.slug === slug),
+    weight,
+    board_rows: board.length,
+    rows_moved: moves.filter((m) => m.move !== 0).length,
+    best_move: best.move,
+    row1: at(1),
+    row12: at(12),
+    example: pick(best),
+    rho_without: round4(rhoWithout),
+    rho_mean_delta: round4(deltas.reduce((s, x) => s + x, 0) / deltas.length),
+    rho_min_delta: round4(Math.min(...deltas)),
+    rho_max_delta: round4(Math.max(...deltas)),
+  };
+}
+
+/** The coefficient ablation: each stated weight swept against the rank correlation. */
+export function ablation(snapshot: Snapshot): Ablation[] {
+  const universe = snapshot.protocols.filter((p) => p.mcap_usd !== null && p.mcap_usd > 0).map((p) => ({ ...p, age_days: ageDays(snapshot.as_of, p.listed_at) }));
+  const mcap = universe.map((p) => p.mcap_usd as number);
+  const rho = (opts: Record<string, boolean | number>) => round4(spearman(universe.map((p) => formula.impliedValue(p, { target: false, ...opts }).implied), mcap));
+  return [
+    { id: 'growth_weight', label: 'Growth weight', values: [0, formula.GROWTH_WEIGHT, 0.5, 1].map((w) => ({ value: w, rho: rho({ growth_weight: w }) })) },
+    { id: 'age_weight', label: 'Age weight', values: [0, formula.AGE_WEIGHT, 1, 2].map((w) => ({ value: w, rho: rho({ age_weight: w }) })) },
+  ];
+}
+
+/** The board's rows at BREAKDOWN_RANKS, term by term: each bracket's multiple and the row without it. */
+export function breakdown(snapshot: Snapshot, board: BoardRow[]): RowBreakdown[] {
+  return board
+    .filter((r) => BREAKDOWN_RANKS.includes(r.rank))
+    .map((r) => {
+      const p = { ...r, age_days: ageDays(snapshot.as_of, r.listed_at) };
+      const full = formula.impliedValue(p);
+      const labels: [keyof Factors, string][] = [
+        ['tvl', 'TVL bracket'],
+        ['category', 'Category prior'],
+        ['growth', 'Growth bracket'],
+        ['age', 'Age bracket'],
+      ];
+      return {
+        rank: r.rank,
+        slug: r.slug,
+        name: r.name,
+        tvl_usd: r.tvl_usd,
+        implied_value_usd: r.implied_value_usd,
+        terms: labels.map(([id, label]) => {
+          const without = formula.impliedValue(p, { [id]: false }).implied;
+          return { id: id as string, label, factor: full.factors[id], without, ratio: round4(without / full.implied) };
+        }),
+      };
+    });
+}
+
 /** The live-token protocols, by market cap, for the dashboard's Live token view. */
 export function liveRows(snapshot: Snapshot): LiveRow[] {
   return snapshot.protocols
@@ -365,6 +506,9 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     early_size: early,
     live_size: live.length,
     calibration: calibration(snapshot),
+    target_study: targetStudy(snapshot, board),
+    ablation: ablation(snapshot),
+    breakdown: breakdown(snapshot, board),
     rows: board,
     live,
   };
@@ -455,6 +599,9 @@ export function dataScript(radar: RadarData): string {
     early_size: radar.early_size,
     live_size: radar.live_size,
     calibration: radar.calibration,
+    target_study: radar.target_study,
+    ablation: radar.ablation,
+    breakdown: radar.breakdown,
     rows,
     live: radar.live
   };
