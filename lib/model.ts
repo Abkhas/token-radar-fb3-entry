@@ -899,7 +899,7 @@ export function dataScript(radar: RadarData): string {
     target_study: radar.target_study,
     ablation: radar.ablation,
     breakdown: radar.breakdown,
-    desk: { levers: radar.desk.levers, start: radar.desk.start },
+    desk: { levers: radar.desk.levers, start: radar.desk.start, totals: radar.desk.totals, by_tier: radar.desk.by_tier, example: radar.desk.example, days: radar.desk.days },
     rows,
     live: radar.live
   };

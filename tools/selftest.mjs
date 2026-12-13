@@ -150,7 +150,7 @@ const deskCsvText = deskCsv(desk);
 t('the desk\u2019s CSV is a header and one line a day', deskCsvText.split('\n').length === desk.days.length + 2 && deskCsvText.startsWith('day,week,rows,claim_cum_usd,gas_cum_usd,net_cum_usd\n'), `${desk.days.length} day lines`);
 t('the CSV quotes a cell with a comma and defuses a formula', formula.csv(['a', 'b'], [['x,y', '=1+1']]) === 'a,b\n"x,y",\'=1+1\n', 'quoted and prefixed with a quote');
 t('the desk is deterministic', JSON.stringify(desk) === JSON.stringify(buildRadar(snapshot).radar.desk), 'two runs, same numbers');
-t('data.js carries the desk\u2019s levers and start', data.desk.levers.capital_usd.length === desk.levers.capital_usd.length && data.desk.start.capital_usd === desk.start.capital_usd && data.desk.start.hold_days === desk.start.hold_days, `$${data.desk.start.capital_usd}, ${data.desk.start.hold_days} days`);
+t('data.js carries the desk\u2019s record', data.desk.levers.capital_usd.length === desk.levers.capital_usd.length && data.desk.start.capital_usd === desk.start.capital_usd && data.desk.start.hold_days === desk.start.hold_days && data.desk.example.days.length === desk.start.hold_days + 1 && data.desk.days.length === desk.days.length && data.desk.totals.claim_usd === desk.totals.claim_usd, `$${data.desk.start.capital_usd}, ${data.desk.start.hold_days} days, ${data.desk.example.days.length} example days, claim $${data.desk.totals.claim_usd}`);
 t('board.json\u2019s desk carries the example days, not every row\u2019s', desk.example.days.length === desk.start.hold_days + 1 && !('days' in desk.rows[0]), `example ${desk.example.days.length} days, rows carry their verdict only`);
 
 // ---- the refusals
