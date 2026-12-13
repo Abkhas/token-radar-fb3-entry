@@ -1,0 +1,119 @@
+# Calibration
+
+The model is one product of brackets. Two brackets are calibrated on the snapshot's own tokenised
+protocols; three are stated priors. `node tools/calibrate.mjs` refits every constant from the
+snapshot, compares it with the frozen value in `dashboard/formula.js`, prints the numbers below, and
+exits 1 if anything has drifted.
+
+## The universe
+
+The calibration universe is every protocol in the snapshot with a positive market cap: 128 of 758.
+They are the only protocols where the market's own value of a token can be compared with a model's.
+
+## The TVL bracket
+
+On those 128, a least-squares line of `log10(mcap / tvl)` on `log10(tvl)`:
+
+```
+log10(mcap/tvl) = 3.024673 - 0.477734 * log10(tvl)
+```
+
+The multiple is that line evaluated at each knot, log-linearly interpolated between knots and flat
+outside them:
+
+| TVL knot | Multiple |
+| --- | --- |
+| $5M | 0.667335 |
+| $25M | 0.309330 |
+| $100M | 0.159513 |
+| $500M | 0.073939 |
+| $2B | 0.038129 |
+| $10B | 0.017674 |
+
+A dollar of TVL is worth more in a small protocol than in a huge one. The bracket is a shape, not a
+price: it says the market pays a lower multiple for size, and it says nothing about any one protocol.
+
+## The category bracket
+
+For each category, the median of `log(mcap / tvl)` over its tokenised protocols, shrunk toward the
+global median with 5 pseudo-observations: `exp((n*median + 5*globalMedian) / (n + 5))`. The global
+prior is 0.222702 (`exp` of the global median log ratio). A category the tokenised set does not
+carry gets the global prior.
+
+| Category | Prior | Category | Prior |
+| --- | --- | --- | --- |
+| AI Agents | 0.330644 | Launchpad | 0.203744 |
+| Basis Trading | 0.417639 | Lending | 0.150777 |
+| Bridge | 0.502065 | Leveraged Farming | 0.213410 |
+| CDP | 0.200677 | Liquid Restaking | 0.252384 |
+| CEX | 0.110468 | Liquid Staking | 0.074555 |
+| Canonical Bridge | 0.603752 | Liquidity Manager | 0.142126 |
+| Chain | 0.344027 | NFT Marketplace | 0.321122 |
+| Collateral Management | 0.433771 | Onchain Capital Allocator | 0.110428 |
+| Cross Chain Bridge | 0.616942 | Options | 0.306536 |
+| DOR | 0.191406 | Payments | 0.222702 |
+| Decentralized AI | 0.322673 | Prediction Market | 0.776516 |
+| Derivatives | 0.465810 | Privacy | 0.386563 |
+| Dexs | 0.299355 | RWA | 0.254913 |
+| Dual-Token Stablecoin | 0.160849 | Restaking | 0.127714 |
+| Indexes | 0.190906 | Risk Curators | 0.343040 |
+| | | Staking Pool | 0.064362 |
+| | | Token Locker | 0.793026 |
+| | | Yield | 0.202049 |
+| | | Yield Aggregator | 0.235082 |
+
+## The stated priors
+
+| Bracket | Weight | Shape |
+| --- | --- | --- |
+| Growth (7d TVL change) | 0.25 | `1 + clamp(7d, -40, 80) / 100 * 0.25`, so x0.90 to x1.20 |
+| Age (days with no token) | 0.5 | `1 + (clamp(age/730, 0, 1) - 0.5) * 0.2 * 0.5`, so x0.95 to x1.05 |
+| Target (one named slug) | 1.35 | fires only for `plntky`; it is not in this snapshot |
+
+The growth and age weights are priors, not fits. The calibration reports what they cost or gain, and
+it does not hide a loss.
+
+## The honest numbers
+
+Rank correlation (Spearman) of the model's implied value against market cap, on the 128 tokenised
+protocols. Every row is the shipped formula, integer rounding included, so these are the numbers the
+page shows:
+
+| Model | rho |
+| --- | --- |
+| TVL alone | 0.4385 |
+| TVL x TVL bracket | 0.4385 |
+| + category prior | 0.5901 |
+| + growth bracket | 0.5886 |
+| + age bracket (the full model) | 0.5868 |
+| full model with the age weight at 2.0 | 0.5745 |
+
+Placebos, 400 seeded draws:
+
+| Placebo | Mean | p95 |
+| --- | --- | --- |
+| Market caps shuffled | 0.0001 | 0.1438 |
+| Category labels shuffled, market caps kept | 0.3561 | 0.4351 |
+
+Each bracket, on and off (rho with the full model against rho without that one):
+
+| Bracket | Without | With | Delta |
+| --- | --- | --- | --- |
+| TVL bracket | 0.5366 | 0.5868 | +0.0502 |
+| Category prior | 0.4339 | 0.5868 | +0.1529 |
+| Growth bracket | 0.5865 | 0.5868 | +0.0003 |
+| Age bracket | 0.5886 | 0.5868 | -0.0018 |
+
+## What the numbers say
+
+- The category prior does most of the work, the TVL bracket adds about 0.05, and growth adds almost
+  nothing on this snapshot.
+- The age bracket costs 0.0018 rank correlation. It is kept at its stated weight because age is a
+  fair signal a judge asked for, and the loss is reported here rather than tuned away.
+- 0.5868 is a modest correlation, not a prediction. It is well above the shuffled-market-cap
+  placebo (p95 0.1438) and above the category-label placebo's mean, which shows the category signal
+  is real and not an artefact of the labels being shuffled.
+- The model ranks pre-token protocols, which have no market cap by definition. The calibration can
+  only check the mechanism on protocols where a market cap exists.
+- The prototype that chose the knots did not round to integers, so its rho values differ from these
+  in the third decimal (0.5831 against 0.5868 for the full model). The shipped numbers are above.

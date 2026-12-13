@@ -1,0 +1,90 @@
+# Token Radar
+
+A ranked board of pre-token DeFi protocols: every protocol on the snapshot's watchlist, plus the
+early ones under the floor, each with one implied value, its brackets term by term, and a farm plan
+with a cost and a time. Static dashboard, no framework, no network.
+
+**Cover:** 200 rows ranked, 40 watchlist protocols covered, rank correlation 0.59 against market cap.
+
+## Run it
+
+```
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../token-radar-01-kit/input/snapshot.json
+```
+
+In the grader's container the snapshot is at `/input/snapshot.json` and the output is `/output`; no
+arguments are needed there. Node 26 runs the TypeScript directly, and the entry uses the standard
+library only.
+
+The program writes:
+
+- `out/board.json`: the ranked board, 200 rows.
+- `out/data.js`: the same board as one script for the page.
+- `out/dashboard/`: the page (`index.html`, `app.css`, `formula.js`, `app.js`).
+- `out/screenshots/`: the three screenshots.
+- `out/dossier.json`: the summary the judge reads, built by the vendored make.fun library.
+
+## The board
+
+- **The watchlist is the floor, never the ceiling.** Every watchlist slug is on the board.
+- **The early radar.** 160 pre-token protocols under the $50M floor, by TVL, join it. A protocol is
+  pre-token when the snapshot records no token for it: no market cap, no gecko id, no symbol.
+- **Live tokens are set aside.** Protocols whose token already trades are shown in the Live token
+  view with the market's own market cap, never mixed into the ranked board.
+- **200 rows, ranks 1..200, values strictly falling.** A tie is nudged by one dollar so the order is
+  never ambiguous.
+
+## The value model
+
+```
+implied = round( tvl x tvlMult(tvl) x categoryMult(category) x growthMult(7d)
+                 x ageMult(age) x targetMult(slug) )
+```
+
+`dashboard/formula.js` is the one copy of the formula: `main.ts` scores every row with it, and the
+page loads the same file and recomputes every row, so the page and `board.json` cannot disagree
+(the page counts the rows it matched and shows `200/200`). The target bracket fires only for
+`plntky`; that slug is not in this snapshot, so every row carries 1.000 here and the page says so.
+`tools/selftest.mjs` proves the term fires on a synthetic plntky row.
+
+Every bracket, its constants and the honest numbers are in [CALIBRATION.md](CALIBRATION.md).
+
+## The farm plan
+
+Each row's plan is derived from its own record, never from a name list: a fresh wallet, a first
+position sized by TVL, a fork check (the protocol may run several deployments), a ghost-token check
+(no token on record is not no token), weekly activity, a hold that is longer for younger protocols,
+a claim check, and a farm log. Every step states its cost and its time.
+
+## The page
+
+- A sortable table: rank, name, TVL, 7d, age, the TVL and category brackets, implied value.
+- A search box and a category filter, with the shown count.
+- A detail drawer per protocol: the value term by term, the token record, the farm plan.
+- A model panel: the formula, the calibration numbers, each bracket on and off.
+- The Live token view, and the target's status.
+
+State lives in the URL hash (`#q=`, `#category=`, `#p=`, `#tab=`), so a view can be linked.
+
+## Tools
+
+| Command | What it checks |
+| --- | --- |
+| `node tools/gate.mjs` | The pre-submit rows: dashboard caps, board count, ranks, order, coverage, farm steps, screenshot count, bytes, names, sides, the dossier rebuilt byte for byte, no network URL in the page. |
+| `node tools/selftest.mjs` | The model's properties, including the target bracket, the tie nudge, the refusals, and the calibration's range and determinism. |
+| `node tools/calibrate.mjs` | Refits every frozen constant and compares it, then prints the rank correlations, placebos and each bracket's contribution. |
+
+## Layout
+
+```
+main.ts                  the entrypoint: snapshot in, board/data.js/dashboard/screenshots/dossier out
+lib/model.ts             the model: parse, board, calibration, live rows, the board's issue check
+dashboard/formula.js     the one formula, shared by the program and the page
+dashboard/index.html     the page's shell
+dashboard/app.css        the page's styles
+dashboard/app.js         the page's table, filter, detail drawer and model panel
+vendor/makefun-board.ts  the make.fun dossier library, copied from the starter
+tools/                   gate.mjs, selftest.mjs, calibrate.mjs
+screenshots/             1-cover.png, 2-detail.png, 3-filtered.png
+CALIBRATION.md           the brackets, their constants and the honest numbers
+```

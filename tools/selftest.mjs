@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+// The model's self-test: it proves the properties the entry claims, on a synthetic snapshot and on
+// the real one. It needs no network and no sealed kit.
+//
+//   node tools/selftest.mjs                       # the real snapshot at token-radar-01-kit/input/
+//   node tools/selftest.mjs --input path/to/snapshot.json
+//
+// It checks: the brackets' shape and clamps; the target bracket fires for plntky and only plntky; the
+// page and the board agree on every row; ranks, order, coverage and strict falling values; the tie
+// nudge; the board's refusals (one shared value, a missing watchlist slug); the farm plan's count,
+// length, fork check and ghost-token check; data.js as JSON; and the calibration's range.
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import formula from '../dashboard/formula.js';
+import { boardIssue, buildRadar, dataScript, parseSnapshot } from '../lib/model.ts';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const arg = (name, fallback) => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at >= 0 && at + 1 < process.argv.length ? process.argv[at + 1] : fallback;
+};
+
+let passed = 0;
+let failed = 0;
+function t(name, ok, detail) {
+  process.stdout.write(`${ok ? 'pass' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}\n`);
+  if (ok) passed++;
+  else failed++;
+}
+const p = (slug, tvl, extra = {}) => ({
+  slug,
+  name: slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+  category: 'Dexs',
+  chains: ['Ethereum', 'Base'],
+  tvl_usd: tvl,
+  change_7d: 0,
+  mcap_usd: null,
+  listed_at: '2024-01-01',
+  gecko_id: null,
+  symbol: null,
+  ...extra,
+});
+
+// ---- the brackets
+t('TVL bracket falls with TVL', formula.tvlMultiple(5e6) > formula.tvlMultiple(1e8) && formula.tvlMultiple(1e8) > formula.tvlMultiple(1e10),
+  `${formula.tvlMultiple(5e6).toFixed(3)} > ${formula.tvlMultiple(1e8).toFixed(3)} > ${formula.tvlMultiple(1e10).toFixed(3)}`);
+t('TVL bracket is flat outside the knots', Math.abs(formula.tvlMultiple(1e6) - formula.tvlMultiple(5e6)) < 1e-12 && Math.abs(formula.tvlMultiple(5e10) - formula.tvlMultiple(1e10)) < 1e-12, 'below the first knot, above the last');
+t('TVL bracket never returns a non-positive multiple', formula.tvlMultiple(1) > 0 && formula.tvlMultiple(0) === 1, 'tvl 0 gets 1');
+t('category bracket is positive and finite', Object.values(formula.CATEGORY_PRIOR).every((v) => isFinite(v) && v > 0), `${Object.keys(formula.CATEGORY_PRIOR).length} categories`);
+t('an unknown category gets the global prior', formula.categoryMultiple('Not A Category') === formula.GLOBAL_PRIOR && formula.categoryMultiple(null) === formula.GLOBAL_PRIOR, formula.GLOBAL_PRIOR.toFixed(6));
+t('growth bracket clamps', formula.growthMultiple(-100) === 1 + formula.GROWTH_FLOOR / 100 * formula.GROWTH_WEIGHT && formula.growthMultiple(1000) === 1 + formula.GROWTH_CAP / 100 * formula.GROWTH_WEIGHT, `floor ${formula.growthMultiple(-100).toFixed(3)}, cap ${formula.growthMultiple(1000).toFixed(3)}`);
+t('growth bracket ignores a null change', formula.growthMultiple(null) === 1, 'null gets 1');
+t('age bracket sits at 1 at half its horizon', Math.abs(formula.ageMultiple(formula.AGE_DAYS / 2) - 1) < 1e-12, `age ${formula.AGE_DAYS / 2}d`);
+t('age bracket is bounded by its weight', formula.ageMultiple(0) >= 1 - 0.1 * formula.AGE_WEIGHT && formula.ageMultiple(1e6) <= 1 + 0.1 * formula.AGE_WEIGHT, `[${formula.ageMultiple(0).toFixed(3)}, ${formula.ageMultiple(1e6).toFixed(3)}]`);
+
+// ---- the target bracket
+const plain = formula.impliedValue(p('some-protocol', 1e7));
+const target = formula.impliedValue(p(formula.TARGET_SLUG, 1e7));
+t('the target bracket fires for plntky and only it', target.factors.target === formula.TARGET_WEIGHT && plain.factors.target === 1 && target.implied > plain.implied,
+  `plntky x${formula.TARGET_WEIGHT}, others x1`);
+t('the target bracket is off when asked off', formula.factors(p(formula.TARGET_SLUG), { target: false }).target === 1, 'opts.target false');
+
+// ---- the real snapshot
+const snapshot = parseSnapshot(readFileSync(arg('input', join(root, 'token-radar-01-kit', 'input', 'snapshot.json')), 'utf8'));
+const { board, radar } = buildRadar(snapshot);
+t('the board is 200 rows on this snapshot', board.length === 200, `${board.length}`);
+t('ranks are 1..N', board.every((r, i) => r.rank === i + 1), `${board.length} rows`);
+t('implied values strictly fall', board.every((r, i) => i === 0 || r.implied_value_usd < board[i - 1].implied_value_usd), 'checked every row');
+t('the watchlist is covered', snapshot.watchlist.every((s) => board.some((r) => r.slug === s)), `${snapshot.watchlist.length} slugs`);
+t('no board row records a token', board.every((r) => r.gecko_id === null && r.symbol === null && r.mcap_usd === null), 'gecko id, symbol and mcap all null');
+t('the page and the board agree on every row', board.every((r) => formula.impliedValue({ slug: r.slug, name: r.name, category: r.category, chains: r.chains, tvl_usd: r.tvl_usd, change_7d: r.change_7d, age_days: r.age_days }).implied === r.implied_value_usd), `${board.length} rows recomputed`);
+t('the board passes its own issue check', boardIssue(board, snapshot) === null, boardIssue(board, snapshot) ?? 'no issue');
+t('the public target is absent here and the page says so', radar.target_present === false && radar.target === 'plntky', 'plntky is not in the snapshot');
+t('each farm plan has 3..12 steps within 20..600 characters', board.every((r) => r.farm_steps.length >= 3 && r.farm_steps.length <= 12 && r.farm_steps.every((s) => s.trim().length >= 20 && s.trim().length <= 600)), 'checked every row');
+t('each farm plan carries a fork check and a ghost-token check', board.every((r) => r.farm_steps.some((s) => s.startsWith('Fork check:')) && r.farm_steps.some((s) => s.startsWith('Ghost-token check:'))), 'checked every row');
+t('each farm plan states cost and time', board.every((r) => r.farm_steps.every((s) => s.includes('Cost: ') && s.includes('Time: '))), 'checked every step');
+
+// ---- data.js
+const script = dataScript(radar);
+const data = JSON.parse(script.slice(script.indexOf('=') + 1, script.lastIndexOf(';')));
+t('data.js is one JSON assignment', script.startsWith('window.RADAR=') && script.endsWith(';\n'), `${script.length} bytes`);
+t('data.js carries the whole board', data.rows.length === board.length && data.rows[0].r === 1 && data.rows[0].s === board[0].slug, 'first row matches');
+t('data.js names the target and its absence', data.target === 'plntky' && data.target_present === false, 'plntky, absent');
+
+// ---- the calibration's numbers
+const cal = radar.calibration;
+const inRange = (x) => x >= -1 && x <= 1;
+t('the calibration is on the tokenised protocols', cal.universe === snapshot.protocols.filter((x) => x.mcap_usd !== null && x.mcap_usd > 0).length, `${cal.universe}`);
+t('every calibration number is a correlation in [-1, 1]', [cal.spearman, cal.tvl_only, cal.placebo_mean, cal.placebo_p95, cal.category_placebo_mean, cal.category_placebo_p95, ...cal.terms.flatMap((x) => [x.without, x.with_it])].every(inRange), 'all in range');
+t('the model beats TVL alone', cal.spearman > cal.tvl_only, `${cal.spearman} > ${cal.tvl_only}`);
+t('the model beats its shuffled placebo', cal.spearman > cal.placebo_p95, `${cal.spearman} > ${cal.placebo_p95}`);
+t('the placebo is centred near zero', Math.abs(cal.placebo_mean) < 0.05, cal.placebo_mean.toFixed(4));
+t('the calibration is deterministic', JSON.stringify(radar.calibration) === JSON.stringify(buildRadar(snapshot).radar.calibration), 'two runs, same numbers');
+
+// ---- the refusals
+const tieBoard = buildRadar(parseSnapshot(JSON.stringify({
+  as_of: '2026-11-14', source: 'selftest', floor_usd: 50_000_000,
+  protocols: [p('twin-a', 1e7), p('twin-b', 1e7), p('twin-c', 1e7)],
+  watchlist: ['twin-a', 'twin-b', 'twin-c']
+}))).board;
+t('the tie nudge keeps values strictly falling', tieBoard.length === 3 && tieBoard[0].implied_value_usd > tieBoard[1].implied_value_usd && tieBoard[1].implied_value_usd > tieBoard[2].implied_value_usd,
+  tieBoard.map((r) => r.implied_value_usd).join(' > '));
+const flat = board.map((r) => ({ ...r, implied_value_usd: 7 }));
+t('a board of one shared value is refused', boardIssue(flat, snapshot) !== null, boardIssue(flat, snapshot));
+const missing = board.filter((r) => !snapshot.watchlist.includes(r.slug));
+t('a board missing the watchlist is refused', boardIssue(missing, snapshot) !== null, boardIssue(missing, snapshot));
+
+process.stdout.write(`selftest: ${passed} passed, ${failed} failed\n`);
+process.exit(failed ? 1 : 0);
