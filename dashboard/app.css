@@ -132,7 +132,7 @@ tbody tr[data-selected="true"] { background: var(--signal-soft); box-shadow: ins
 .button.primary { background: var(--signal); border-color: var(--signal); color: var(--surface); }
 
 .detail {
-  position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 94vw); z-index: 10; margin: 0 0 0 auto;
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(660px, 94vw); z-index: 10; margin: 0 0 0 auto;
   background: var(--surface); border: 0; border-left: 1px solid var(--line); padding: var(--s5);
   overflow-y: auto; color: var(--ink);
 }
@@ -164,8 +164,17 @@ tbody tr[data-selected="true"] { background: var(--signal-soft); box-shadow: ins
   .shell { padding: var(--s4); }
   .hero { grid-template-columns: 1fr; gap: var(--s4); }
   h1 { font-size: 27px; }
+  .field { min-width: 0; }
   .field input { min-width: 0; width: 100%; }
   .stats { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  .top { flex-wrap: wrap; }
+  .top-meta { gap: var(--s2) var(--s3); }
+  .top-meta span { white-space: normal; }
+  .stats { grid-template-columns: 1fr; }
+  .tabs { flex-wrap: wrap; }
+  .count { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
@@ -218,3 +227,4 @@ tbody tr[data-selected="true"] { background: var(--signal-soft); box-shadow: ins
 .ledger-table .tag::before { background: var(--muted); }
 .ledger-table .led-board::before { background: var(--signal); }
 .ledger-table .led-live::before { background: var(--amber); }
+.ledger-table tbody tr { cursor: default; }
