@@ -156,6 +156,10 @@ tbody tr[data-selected="true"] { background: var(--signal-soft); box-shadow: ins
 .verdict { display: grid; gap: 2px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper); }
 .verdict b { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: 0.05em; }
 .verdict span { font-size: 13px; }
+.pill { display: inline-block; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; font-family: var(--mono); font-size: 11px; white-space: nowrap; color: var(--muted); }
+.pill.tier-worth { color: var(--signal); border-color: var(--signal); }
+.pill.tier-thin { color: var(--amber); border-color: var(--amber); }
+.pill.tier-skip { color: var(--red); border-color: var(--red); }
 .verdict.tier-worth b { color: var(--signal); }
 .verdict.tier-thin b { color: var(--amber); }
 .verdict.tier-skip b { color: var(--red); }

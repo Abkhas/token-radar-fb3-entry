@@ -124,8 +124,7 @@
       el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'brand-name', text: 'Token Radar' })),
       el('div', { class: 'top-meta' },
         el('span', null, 'Snapshot ', el('b', { text: DATA.as_of })),
-        el('span', null, 'Model ', el('b', { text: DATA.model_version })),
-        el('span', null, 'Target ', el('b', { text: DATA.target + (DATA.target_present ? '' : ' (absent)') }))
+        el('span', null, 'Model ', el('b', { text: DATA.model_version }))
       )
     );
   }
@@ -261,6 +260,10 @@
         el('td', { class: 'num', text: fmtAge(r.a) }),
         el('td', { class: 'factor', text: fmtMult(r.f.tv) }),
         el('td', { class: 'factor', text: fmtMult(r.f.ca) }),
+        el('td', null, (function () {
+          var v = F.farmVerdict(asProtocol(r));
+          return el('span', { class: 'pill tier-' + v.tier, text: verdictLabel(v.tier) + ' ' + v.ratio.toFixed(2) + 'x' });
+        })()),
         el('td', null, el('div', { class: 'implied' },
           el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.i / max) * 100)) + '%' })),
           el('span', { class: 'num', text: fmtUsd(r.i) })
@@ -281,6 +284,7 @@
             sortHeader('age', 'Age', 'num'),
             el('th', { scope: 'col', text: 'TVL x' }),
             el('th', { scope: 'col', text: 'Cat x' }),
+            el('th', { scope: 'col', text: 'Farm' }),
             sortHeader('implied', 'Implied value'),
             el('th', { scope: 'col', text: 'Farm economics' }),
             el('th', { scope: 'col', text: 'Token' })

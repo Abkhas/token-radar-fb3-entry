@@ -144,6 +144,10 @@ t('the claim rises every day and ends at the verdict', days.every((d, i) => i ==
 t('the day table\u2019s net is the claim minus the gas every day', days.every((d) => Math.abs(d.net_cum_usd - (d.claim_cum_usd - d.gas_cum_usd)) <= 0.01), 'checked every day');
 t('the desk totals add up over its rows', desk.totals.rows === desk.rows.length && Math.abs(desk.totals.claim_usd - desk.rows.reduce((s, r) => s + r.verdict.claim_usd, 0)) <= 0.05 && Math.abs(desk.totals.gas_usd - desk.rows.reduce((s, r) => s + r.verdict.gas_usd, 0)) <= 0.05 && desk.totals.net_usd === r2(desk.totals.claim_usd - desk.totals.gas_usd), `claim $${desk.totals.claim_usd}, gas $${desk.totals.gas_usd}`);
 t('the desk\u2019s tier counts add up to its rows', desk.by_tier.worth + desk.by_tier.thin + desk.by_tier.skip === desk.rows.length, `${desk.by_tier.worth} worth, ${desk.by_tier.thin} thin, ${desk.by_tier.skip} skip`);
+t('the board row\u2019s farm pill uses the same verdict as the desk', board.every((r) => {
+  const v = formula.deskVerdict(r, {});
+  return ['worth', 'thin', 'skip'].includes(v.tier) && v.ratio === r.farm_verdict.ratio;
+}), 'checked every row');
 t('the desk day sums run to the longest row\u2019s horizon', desk.days.length === Math.max(...desk.rows.map((r) => r.verdict.hold_days)) + 1 && desk.days.every((d, i) => d.day === i), `${desk.days.length} days`);
 t('the claim multiple is capped', desk.rows.every((r) => r.verdict.claim_multiple <= formula.FARM_MULTIPLE_CAP), `cap ${formula.FARM_MULTIPLE_CAP}x, max ${Math.max(...desk.rows.map((r) => r.verdict.claim_multiple)).toFixed(4)}x`);
 const deskCsvText = deskCsv(desk);
