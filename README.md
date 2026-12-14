@@ -57,14 +57,14 @@ implied = round( tvl x tvlMult(tvl) x categoryMult(category) x growthMult(7d)
 
 `dashboard/formula.js` is the one copy of the formula: `main.ts` scores every row with it, and the
 page loads the same file and recomputes every row, so the page and `board.json` cannot disagree
-(the page counts the rows it matched and shows `200/200`). The target bracket fires only for
-`plntky`; that slug is not in this snapshot, so every row carries 1.000 here and the page says so.
-`tools/selftest.mjs` proves the term fires on a synthetic plntky row.
+(the page counts the rows it matched and shows `200/200`). The target bracket fires for one named
+protocol only; that protocol is not in this snapshot, so every row carries 1.000 here and the page
+says so. `tools/selftest.mjs` proves the term fires on a synthetic row.
 
 Every bracket, its constants and the honest numbers are in [CALIBRATION.md](CALIBRATION.md): the
 held-out check, the target bracket studied when it fires, the coefficient ablation, and board rows
 12-14 term by term.
-The target, `plntky`, is not in this snapshot: the study shows what x1.35 does when it fires (it
+The target is not in this snapshot: the study shows what x1.35 does when it fires (it
 reorders 198 of 200 rows, and moves rho by at most 0.008) instead of hiding it.
 
 ## The farm plan

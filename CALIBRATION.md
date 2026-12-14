@@ -68,7 +68,7 @@ carry gets the global prior.
 | --- | --- | --- |
 | Growth (7d TVL change) | 0.25 | `1 + clamp(7d, -40, 80) / 100 * 0.25`, so x0.90 to x1.20 |
 | Age (days with no token) | 0.5 | `1 + (clamp(age/730, 0, 1) - 0.5) * 0.2 * 0.5`, so x0.95 to x1.05 |
-| Target (one named slug) | 1.35 | fires only for `plntky`; it is not in this snapshot |
+| Target (one named protocol) | 1.35 | fires for that protocol only; it is not in this snapshot |
 
 The growth and age weights are priors, not fits. The calibration reports what they cost or gain, and
 it does not hide a loss.
@@ -126,7 +126,7 @@ same rows with 5 pseudo-observations, and out of sample it is no better than cha
 
 ## The target bracket, studied
 
-`plntky` (Token Radar v10, 13 Dec 20:44 WIB; target set on 14 Dec 2026) is not in this snapshot,
+The target (Token Radar v10, 13 Dec 20:44 WIB; target set on 14 Dec 2026) is not in this snapshot,
 so no row carries the bracket here: every row gets 1.000. The entry reports what x1.35 does when it fires, so a prior that
 reorders the board is never hidden:
 

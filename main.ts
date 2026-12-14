@@ -87,6 +87,6 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEX
 const cal = radar.calibration;
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside)\n` +
-    `token radar: calibration on ${cal.universe} tokenised protocols: spearman ${cal.spearman} (TVL alone ${cal.tvl_only}; placebo mean ${cal.placebo_mean}, p95 ${cal.placebo_p95}); target ${radar.target} ${radar.target_present ? 'is in the snapshot' : 'is not in this snapshot'}\n` +
+    `token radar: calibration on ${cal.universe} tokenised protocols: spearman ${cal.spearman} (TVL alone ${cal.tvl_only}; placebo mean ${cal.placebo_mean}, p95 ${cal.placebo_p95}); target bracket ${radar.target_present ? 'is in the snapshot' : 'is not in this snapshot'}\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${page.length} files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );

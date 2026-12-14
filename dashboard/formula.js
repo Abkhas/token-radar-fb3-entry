@@ -143,7 +143,7 @@
   function formulaLine() {
     return 'implied = round( tvl x ' + tvlMultiple(5000000).toFixed(3) + '..' + tvlMultiple(10000000000).toFixed(3) +
       ' (TVL bracket) x category prior x (1 + clamp(7d, ' + GROWTH_FLOOR + ', ' + GROWTH_CAP + ')/100 x ' + GROWTH_WEIGHT +
-      ') x (1 + (age/' + AGE_DAYS + ' - 0.5) x 0.2 x ' + AGE_WEIGHT + ') x target(' + TARGET_SLUG + ': ' + TARGET_WEIGHT + ') )';
+      ') x (1 + (age/' + AGE_DAYS + ' - 0.5) x 0.2 x ' + AGE_WEIGHT + ') x target(' + TARGET_WEIGHT + ') )';
   }
 
   // ---- farm plans -------------------------------------------------------------------------

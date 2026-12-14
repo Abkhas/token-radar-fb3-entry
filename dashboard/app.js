@@ -478,10 +478,10 @@
     var t = DATA.target_study;
     if (!t) return null;
     return el('div', { class: 'study' },
-      el('h3', { text: 'The target bracket: ' + t.slug + ' at x' + t.weight.toFixed(2) }),
+      el('h3', { text: 'The target bracket at x' + t.weight.toFixed(2) }),
       el('p', { class: 'cal-note', text: t.present
-        ? t.slug + ' is in this snapshot, so its row carries the bracket.'
-        : t.slug + ' is not in this snapshot, so no row carries it here: every row gets 1.000. The numbers below show what the bracket does when it fires, so its cost is in the open.' }),
+        ? 'The target protocol is in this snapshot, so its row carries the bracket.'
+        : 'No protocol in this snapshot carries the bracket, so every row gets 1.000. The numbers below show what the bracket does when it fires, so its cost is in the open.' }),
       el('div', { class: 'equation' },
         el('div', null, el('span', { text: 'rows whose rank changes when it fires on each row in turn' }), el('b', { text: t.rows_moved + ' of ' + t.board_rows })),
         el('div', null, el('span', { text: 'best rank move' }), el('b', { text: '+' + t.best_move + ' (' + t.example.slug + ': ' + t.example.rank + ' \u2192 ' + t.example.with_it + ')' })),
@@ -756,7 +756,7 @@
         el('div', null, el('span', { text: 'x category prior (' + categoryOf(row) + ')' }), el('b', { text: fmtMult(run.factors.category) })),
         el('div', null, el('span', { text: 'x growth bracket (7d ' + fmtPct(row.g) + ')' }), el('b', { text: fmtMult(run.factors.growth) })),
         el('div', null, el('span', { text: 'x age bracket (' + fmtAge(row.a) + ')' }), el('b', { text: fmtMult(run.factors.age) })),
-        el('div', null, el('span', { text: 'x target bracket (' + DATA.target + ')' }), el('b', { text: fmtMult(run.factors.target) })),
+        el('div', null, el('span', { text: 'x target bracket' }), el('b', { text: fmtMult(run.factors.target) })),
         el('div', { class: 'total' }, el('span', { text: '= implied value' }), el('b', { text: fmtFull(run.implied) }))
       ),
       el('p', { class: 'sub', text: run.implied === row.i
